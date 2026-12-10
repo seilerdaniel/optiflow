@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Inter, JetBrains_Mono } from 'next/font/google';
 import type { ReactNode } from 'react';
 
+// @ts-ignore Next.js processes global CSS imports at build time.
 import './globals.css';
 
 const inter = Inter({

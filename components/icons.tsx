@@ -176,6 +176,15 @@ export function LoginIcon(props: IconProps) {
   );
 }
 
+export function LogoutIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M10 4H5.5A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20H10" />
+      <path d="M14 8l4 4-4 4M18 12H7" />
+    </IconBase>
+  );
+}
+
 export function BrandMark(props: IconProps) {
   return (
     <IconBase {...props}>

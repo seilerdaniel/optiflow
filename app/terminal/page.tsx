@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
 
+import { obtenerSesionActual } from '@/lib/auth/session';
 import { TerminalFichaje } from '@/components/terminal/TerminalFichaje';
 
 export const metadata: Metadata = { title: 'Terminal de planta' };
@@ -10,6 +12,11 @@ interface TerminalPageProps {
 }
 
 export default async function TerminalPage({ searchParams }: TerminalPageProps) {
+  const sesion = await obtenerSesionActual();
+  if (!sesion) {
+    redirect('/login?siguiente=/terminal');
+  }
+
   const params = await searchParams;
   const raw = Array.isArray(params.ot) ? params.ot[0] : params.ot;
   const trimmed = raw?.trim();

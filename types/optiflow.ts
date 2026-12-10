@@ -245,7 +245,7 @@ export interface CrearOTPayload {
   requiere_especiales?: boolean;
 }
 
-export type RolUsuario = 'admin' | 'encargado' | 'operario';
+export type RolUsuario = 'admin' | 'oficina_tecnica' | 'encargado' | 'calidad' | 'operario';
 
 export interface UsuarioSesion {
   id: number;

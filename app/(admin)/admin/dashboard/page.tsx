@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 
 import { Badge } from '@/components/Badge';
+import { EditarMetaModal } from '@/components/dashboard/EditarMetaModal';
 import { AuthRequiredPanel, ApiErrorPanel, EmptyState } from '@/components/EmptyState';
 import { ClockIcon, DashboardIcon, DespieceIcon, OrdersIcon, TerminalIcon } from '@/components/icons';
 import { KpiCard } from '@/components/KpiCard';
@@ -152,9 +153,17 @@ export default async function DashboardPage() {
           }
           actions={
             objetivo ? (
-              <Badge tone={objetivo.meta_configurada ? 'success' : 'warning'} dot>
-                {objetivo.meta_configurada ? 'Meta configurada' : 'Sin configurar'}
-              </Badge>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone={objetivo.meta_configurada ? 'success' : 'warning'} dot>
+                  {objetivo.meta_configurada ? 'Meta configurada' : 'Sin configurar'}
+                </Badge>
+                <EditarMetaModal
+                  periodo={objetivo.periodo}
+                  metaPlacaresInicial={objetivo.meta.placares}
+                  metaCocinasInicial={objetivo.meta.cocinas}
+                  metaTotalesInicial={objetivo.meta.totales}
+                />
+              </div>
             ) : null
           }
         >
@@ -270,31 +279,31 @@ export default async function DashboardPage() {
           ) : (
             <>
               <ul className="divide-y divide-white/5">
-              {etapasAbiertas.slice(0, 6).map((etapa) => (
-                <li key={etapa.id} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-white">
-                      {etapa.numero_ot ?? `OT #${etapa.ot_id}`}
-                      <span className="ml-2 font-mono text-[11px] text-slate-500">
-                        {etapa.nombre_sector ?? `Sector #${etapa.sector_id}`}
-                      </span>
-                    </p>
-                    <p className="mt-0.5 truncate text-xs text-slate-400">
-                      {etapa.operario_nombre}
-                      {etapa.estado_etapa === 'Pausado' ? ' · pausada' : ''}
-                    </p>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <p className="font-mono text-sm text-white">
-                      {formatInteger(etapa.minutos_transcurridos ?? 0)} min
-                    </p>
-                    <Badge tone={etapa.estado_etapa === 'Pausado' ? 'warning' : 'cian'} className="mt-1">
-                      {etapa.estado_etapa}
-                    </Badge>
-                  </div>
-                </li>
-              ))}
-            </ul>
+                {etapasAbiertas.slice(0, 6).map((etapa) => (
+                  <li key={etapa.id} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-white">
+                        {etapa.numero_ot ?? `OT #${etapa.ot_id}`}
+                        <span className="ml-2 font-mono text-[11px] text-slate-500">
+                          {etapa.nombre_sector ?? `Sector #${etapa.sector_id}`}
+                        </span>
+                      </p>
+                      <p className="mt-0.5 truncate text-xs text-slate-400">
+                        {etapa.operario_nombre}
+                        {etapa.estado_etapa === 'Pausado' ? ' · pausada' : ''}
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="font-mono text-sm text-white">
+                        {formatInteger(etapa.minutos_transcurridos ?? 0)} min
+                      </p>
+                      <Badge tone={etapa.estado_etapa === 'Pausado' ? 'warning' : 'cian'} className="mt-1">
+                        {etapa.estado_etapa}
+                      </Badge>
+                    </div>
+                  </li>
+                ))}
+              </ul>
 
               {sectoresConActividad > 0 ? (
                 <div className="mt-4 border-t border-white/10 pt-4">

@@ -1,15 +1,39 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
-import { BrandMark, CloseIcon, MenuIcon, TerminalIcon } from '@/components/icons';
+import { BrandMark, CloseIcon, LogoutIcon, MenuIcon, TerminalIcon } from '@/components/icons';
+import { browserApi } from '@/lib/api';
 import { isNavItemActive, navSections } from '@/lib/navigation';
+import type { RolUsuario, UsuarioSesion } from '@/types/optiflow';
 
-export function Sidebar() {
+const ROL_ETIQUETA: Record<RolUsuario, string> = {
+  admin: 'Administrador',
+  encargado: 'Encargado',
+  oficina_tecnica: 'Oficina Técnica',
+  calidad: 'Calidad',
+  operario: 'Operario',
+};
+
+export function Sidebar({ usuario }: { usuario: UsuarioSesion }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [saliendo, setSaliendo] = useState(false);
+
+  async function cerrarSesion() {
+    if (saliendo) return;
+    setSaliendo(true);
+    try {
+      await browserApi('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // El logout local debe completarse aunque falle la red.
+    }
+    router.push('/login');
+    router.refresh();
+  }
 
   // Cerrar el drawer al navegar.
   useEffect(() => {
@@ -168,20 +192,36 @@ export function Sidebar() {
           ))}
         </nav>
 
-        {/* Pie */}
-        <div className="shrink-0 border-t border-white/10 p-3">
-          <div className="flex items-center gap-2 rounded-lg border border-white/5 bg-white/[0.02] px-3 py-2.5 md:justify-center md:px-0 lg:justify-start lg:px-3">
-            <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
-              <span className="absolute inline-flex h-full w-full rounded-full bg-cian opacity-60" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-cian" />
+        {/* Pie: sesión activa + logout */}
+        <div className="shrink-0 space-y-2 border-t border-white/10 p-3">
+          <div className="flex items-center gap-3 rounded-lg border border-white/5 bg-white/[0.02] px-3 py-2.5 md:justify-center md:px-0 lg:justify-start lg:px-3">
+            <span
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-cian/30 bg-cian/10 font-mono text-xs font-semibold uppercase text-cian"
+              aria-hidden="true"
+            >
+              {usuario.nombre.slice(0, 1)}
             </span>
             <span className="min-w-0 block md:hidden lg:block">
-              <span className="block truncate text-[11px] font-medium text-slate-300">Planta conectada</span>
+              <span className="block truncate text-[12px] font-medium text-slate-200" title={usuario.nombre}>
+                {usuario.nombre}
+              </span>
               <span className="block truncate font-mono text-[9px] uppercase tracking-[0.14em] text-slate-500">
-                v7.0 · Fase 1
+                {ROL_ETIQUETA[usuario.rol]}
               </span>
             </span>
           </div>
+
+          <button
+            type="button"
+            onClick={cerrarSesion}
+            disabled={saliendo}
+            title="Cerrar sesión"
+            aria-label="Cerrar sesión"
+            className="focus-ring flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/[0.02] px-3 text-sm text-slate-300 transition-colors hover:border-cocinas/40 hover:bg-cocinas/10 hover:text-white disabled:opacity-60 lg:justify-start"
+          >
+            <LogoutIcon className="h-4 w-4" />
+            <span className="md:hidden lg:inline">{saliendo ? 'Cerrando…' : 'Cerrar sesión'}</span>
+          </button>
         </div>
       </aside>
     </>

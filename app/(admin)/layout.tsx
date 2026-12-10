@@ -1,11 +1,16 @@
 import type { ReactNode } from 'react';
+import { redirect } from 'next/navigation';
 
 import { Sidebar } from '@/components/Sidebar';
+import { obtenerSesionActual } from '@/lib/auth/session';
 
-export default function AdminLayout({ children }: { children: ReactNode }) {
+export default async function AdminLayout({ children }: { children: ReactNode }) {
+  const sesion = await obtenerSesionActual();
+  if (!sesion) redirect('/login');
+
   return (
     <div className="min-h-screen">
-      <Sidebar />
+      <Sidebar usuario={sesion} />
       <div className="md:pl-16 lg:pl-[260px]">
         <main className="mx-auto w-full max-w-[1600px] px-4 pb-16 pt-20 sm:px-6 md:pt-8 lg:px-8">
           {children}

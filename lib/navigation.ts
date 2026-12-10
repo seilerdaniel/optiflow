@@ -17,6 +17,7 @@ export interface NavItem {
   label: string;
   description: string;
   icon: ComponentType<SVGProps<SVGSVGElement>>;
+  badgeKey?: string;
   /** El enlace vive fuera del shell administrativo. */
   externalShell?: boolean;
 }
@@ -55,6 +56,13 @@ export const navSections: NavSection[] = [
         icon: TerminalIcon,
         externalShell: true,
       },
+      {
+        label: 'Seguimiento de Piezas',
+        href: '/admin/seguimiento-piezas',
+        description: 'Seguimiento del avance de piezas en producción.',
+        icon: DespieceIcon,
+        badgeKey: 'seguimiento_pendientes',
+      }
     ],
   },
   {

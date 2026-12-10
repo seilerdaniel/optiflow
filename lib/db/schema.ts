@@ -1,0 +1,576 @@
+import {
+  pgTable,
+  pgEnum,
+  bigserial as pgBigserial,
+  bigint,
+  integer,
+  smallint,
+  text,
+  varchar,
+  numeric,
+  doublePrecision,
+  boolean,
+  timestamp,
+  index,
+  date,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
+import { sql, relations } from 'drizzle-orm';
+
+/* ------------------------------------------------------------------ */
+/* Enums de dominio                                                   */
+/* ------------------------------------------------------------------ */
+
+export const rolUsuarioEnum = pgEnum('rol_usuario', [
+  'admin',
+  'oficina_tecnica',
+  'encargado',
+  'calidad',
+  'operario',
+]);
+
+export const lineaAreaEnum = pgEnum('linea_area', [
+  'Placares',
+  'Cocinas',
+  'Compartido',
+  'General',
+]);
+
+export const estadoOtEnum = pgEnum('estado_ot', [
+  'En Cola',
+  'En Producción',
+  'Detenido',
+  'Lista para Despacho',
+  'Entregado',
+  'Finalizado',
+]);
+
+export const estadoEtapaEnum = pgEnum('estado_etapa', [
+  'En Proceso',
+  'Pausado',
+  'Finalizado',
+]);
+
+export const estadoQmsEnum = pgEnum('estado_qms', [
+  'Pendiente',
+  'En Reproceso',
+  'Resuelto',
+  'Descartado',
+]);
+
+/* ------------------------------------------------------------------ */
+/* 1. Seguridad, Usuarios, Sesiones y Auditoría                        */
+/* ------------------------------------------------------------------ */
+
+export const usuarios = pgTable('usuarios', {
+  id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+  usuario: varchar('usuario', { length: 60 }).notNull().unique(),
+  nombre: varchar('nombre', { length: 120 }).notNull(),
+  nombreNorm: varchar('nombre_norm', { length: 120 }).notNull().unique(),
+  email: varchar('email', { length: 160 }),
+  telefonoWhatsapp: varchar('telefono_whatsapp', { length: 30 }),
+  passwordHash: text('password_hash').notNull(),
+  passwordSalt: text('password_salt').notNull(),
+  rol: rolUsuarioEnum('rol').notNull().default('operario'),
+  activo: boolean('activo').notNull().default(true),
+  intentosFallidos: integer('intentos_fallidos').notNull().default(0),
+  bloqueadoHasta: timestamp('bloqueado_hasta', { withTimezone: true }),
+  ultimoAcceso: timestamp('ultimo_acceso', { withTimezone: true }),
+  fechaCreacion: timestamp('fecha_creacion', { withTimezone: true }).notNull().defaultNow(),
+  fechaActualizacion: timestamp('fecha_actualizacion', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const sesiones = pgTable(
+  'sesiones',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+    usuarioId: bigint('usuario_id', { mode: 'number' })
+      .notNull()
+      .references(() => usuarios.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull().unique(),
+    ip: varchar('ip', { length: 64 }),
+    userAgent: text('user_agent'),
+    creadaEn: timestamp('creada_en', { withTimezone: true }).notNull().defaultNow(),
+    expiraEn: timestamp('expira_en', { withTimezone: true }).notNull(),
+    cerradaEn: timestamp('cerrada_en', { withTimezone: true }),
+    fechaCreacion: timestamp('fecha_creacion', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('idx_sesiones_usuario').on(t.usuarioId, t.cerradaEn),
+    index('idx_sesiones_expira').on(t.expiraEn),
+  ]
+);
+
+export const auditLogs = pgTable(
+  'audit_logs',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+    usuarioId: bigint('usuario_id', { mode: 'number' }).references(() => usuarios.id, {
+      onDelete: 'set null',
+    }),
+    entidad: varchar('entidad', { length: 50 }).notNull(),
+    entidadId: bigint('entidad_id', { mode: 'number' }),
+    accion: varchar('accion', { length: 50 }).notNull(),
+    detalleJson: text('detalle_json'),
+    creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('idx_audit_entidad').on(t.entidad, t.entidadId, t.creadoEn)]
+);
+
+/* ------------------------------------------------------------------ */
+/* 2. Maestros de Planta: Operarios y Sectores                         */
+/* ------------------------------------------------------------------ */
+
+export const operarios = pgTable('operarios', {
+  id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+  nombre: varchar('nombre', { length: 120 }).notNull(),
+  nombreNorm: varchar('nombre_norm', { length: 120 }).notNull().unique(),
+  sectorHabitualId: bigint('sector_habitual_id', { mode: 'number' }),
+  activo: boolean('activo').notNull().default(true),
+  fechaCreacion: timestamp('fecha_creacion', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const sectores = pgTable(
+  'sectores',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+    nombreSector: varchar('nombre_sector', { length: 120 }).notNull().unique(),
+    nombreCorto: varchar('nombre_corto', { length: 60 }).notNull(),
+    lineaArea: lineaAreaEnum('linea_area').notNull().default('General'),
+    ordenFlujo: integer('orden_flujo').notNull().default(0),
+    esCompartido: boolean('es_compartido').notNull().default(false),
+    claveEspecial: varchar('clave_especial', { length: 30 }),
+    umbralAlertaMinutos: integer('umbral_alerta_minutos').notNull().default(240),
+    operariosSugeridos: text('operarios_sugeridos'),
+    activo: boolean('activo').notNull().default(true),
+  },
+  (t) => [index('idx_sectores_linea_orden').on(t.lineaArea, t.ordenFlujo)]
+);
+
+/* ------------------------------------------------------------------ */
+/* 3. Órdenes de Trabajo, Tiempos y Pausas                             */
+/* ------------------------------------------------------------------ */
+
+export const ordenesTrabajo = pgTable(
+  'ordenes_trabajo',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+    numeroOt: varchar('numero_ot', { length: 40 }).notNull().unique(),
+    cliente: varchar('cliente', { length: 160 }).notNull(),
+    modelo: varchar('modelo', { length: 120 }).notNull(),
+    lineaArea: lineaAreaEnum('linea_area').notNull().default('Placares'),
+    metrosLineales: numeric('metros_lineales', { precision: 10, scale: 2 }).notNull().default('0.00'),
+    fechaPrometida: varchar('fecha_prometida', { length: 10 }),
+    prioridad: smallint('prioridad').notNull().default(2),
+    requiereVidrio: boolean('requiere_vidrio').notNull().default(false),
+    requiereLustre: boolean('requiere_lustre').notNull().default(false),
+    requiereHerreria: boolean('requiere_herreria').notNull().default(false),
+    requiereEspeciales: boolean('requiere_especiales').notNull().default(false),
+    estadoGeneral: estadoOtEnum('estado_general').notNull().default('En Cola'),
+    observacionesGenerales: text('observaciones_generales'),
+    fechaCreacion: timestamp('fecha_creacion', { withTimezone: true }).notNull().defaultNow(),
+    fechaActualizacion: timestamp('fecha_actualizacion', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('idx_ot_estado').on(t.estadoGeneral),
+    index('idx_ot_linea').on(t.lineaArea),
+    index('idx_ot_prometida').on(t.fechaPrometida),
+  ]
+);
+
+export const registrosTiempos = pgTable(
+  'registros_tiempos',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+    otId: bigint('ot_id', { mode: 'number' })
+      .notNull()
+      .references(() => ordenesTrabajo.id, { onDelete: 'cascade' }),
+    sectorId: bigint('sector_id', { mode: 'number' })
+      .notNull()
+      .references(() => sectores.id),
+    operarioId: bigint('operario_id', { mode: 'number' }).references(() => operarios.id, {
+      onDelete: 'set null',
+    }),
+    operarioNombre: varchar('operario_nombre', { length: 120 }).notNull(),
+    fechaHoraInicio: timestamp('fecha_hora_inicio', { withTimezone: true }).notNull().defaultNow(),
+    fechaHoraFin: timestamp('fecha_hora_fin', { withTimezone: true }),
+    duracionMinutos: doublePrecision('duracion_minutos'),
+    estadoEtapa: estadoEtapaEnum('estado_etapa').notNull().default('En Proceso'),
+    motivoPausa: varchar('motivo_pausa', { length: 80 }),
+    observacion: text('observacion'),
+    pausaInicio: timestamp('pausa_inicio', { withTimezone: true }),
+    segundosPausados: doublePrecision('segundos_pausados').notNull().default(0),
+    fechaCreacion: timestamp('fecha_creacion', { withTimezone: true }).notNull().defaultNow(),
+    fechaActualizacion: timestamp('fecha_actualizacion', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('idx_reg_ot_sector').on(t.otId, t.sectorId),
+    index('idx_reg_estado').on(t.estadoEtapa),
+    index('idx_reg_inicio').on(t.fechaHoraInicio),
+    uniqueIndex('uq_reg_ot_sector_abierta')
+      .on(t.otId, t.sectorId)
+      .where(sql`${t.estadoEtapa} IN ('En Proceso'::estado_etapa, 'Pausado'::estado_etapa)`),
+    uniqueIndex('uq_reg_operario_abierto')
+      .on(sql`lower(${t.operarioNombre})`)
+      .where(sql`${t.estadoEtapa} IN ('En Proceso'::estado_etapa, 'Pausado'::estado_etapa)`),
+  ]
+);
+
+export const eventosPausa = pgTable(
+  'eventos_pausa',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+    registroId: bigint('registro_id', { mode: 'number' })
+      .notNull()
+      .references(() => registrosTiempos.id, { onDelete: 'cascade' }),
+    motivoPausa: varchar('motivo_pausa', { length: 80 }).notNull(),
+    observacion: text('observacion'),
+    inicioPausa: timestamp('inicio_pausa', { withTimezone: true }).notNull().defaultNow(),
+    finPausa: timestamp('fin_pausa', { withTimezone: true }),
+    segundos: doublePrecision('segundos').notNull().default(0),
+    fechaCreacion: timestamp('fecha_creacion', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('idx_pausas_registro').on(t.registroId)]
+);
+
+/* ------------------------------------------------------------------ */
+/* 4. Oficina Técnica: Despiece, Piezas/Bultos, Materiales y Pañol     */
+/* ------------------------------------------------------------------ */
+
+export const otMateriales = pgTable(
+  'ot_materiales',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+    otId: bigint('ot_id', { mode: 'number' })
+      .notNull()
+      .references(() => ordenesTrabajo.id, { onDelete: 'cascade' }),
+    materialNombre: varchar('material_nombre', { length: 160 }).notNull(),
+    cantidadPlacas: numeric('cantidad_placas', { precision: 10, scale: 2 }).notNull().default('0'),
+    cantidadConsumida: numeric('cantidad_consumida', { precision: 10, scale: 2 }).notNull().default('0'),
+    observaciones: text('observaciones'),
+    fechaCreacion: timestamp('fecha_creacion', { withTimezone: true }).notNull().defaultNow(),
+    fechaActualizacion: timestamp('fecha_actualizacion', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('idx_ot_materiales_ot').on(t.otId)]
+);
+
+export const otDespieceModulos = pgTable(
+  'ot_despiece_modulos',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+    otId: bigint('ot_id', { mode: 'number' })
+      .notNull()
+      .references(() => ordenesTrabajo.id, { onDelete: 'cascade' }),
+    muebleNumero: integer('mueble_numero').notNull().default(1),
+    moduloNumero: integer('modulo_numero').notNull().default(1),
+    nombreModulo: varchar('nombre_modulo', { length: 150 }).notNull(),
+    metrosLineales: numeric('metros_lineales', { precision: 8, scale: 2 }).notNull().default('0.00'),
+    poseePuertasVidrioRometal: boolean('posee_puertas_vidrio_rometal').notNull().default(false),
+    cantidadCajoneras: integer('cantidad_cajoneras').notNull().default(0),
+    observaciones: text('observaciones'),
+    creadoEl: timestamp('creado_el', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('idx_despiece_modulos_ot').on(t.otId, t.muebleNumero, t.moduloNumero)]
+);
+
+export const otDespiecePiezas = pgTable(
+  'ot_despiece_piezas',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+    moduloId: bigint('modulo_id', { mode: 'number' })
+      .notNull()
+      .references(() => otDespieceModulos.id, { onDelete: 'cascade' }),
+    otId: bigint('ot_id', { mode: 'number' })
+      .notNull()
+      .references(() => ordenesTrabajo.id, { onDelete: 'cascade' }),
+    numeroBulto: integer('numero_bulto').notNull(),
+    tipoPieza: varchar('tipo_pieza', { length: 50 }).notNull(),
+    nombrePieza: varchar('nombre_pieza', { length: 100 }).notNull(),
+    cantidad: integer('cantidad').notNull().default(1),
+    anchoMm: numeric('ancho_mm', { precision: 8, scale: 2 }).notNull(),
+    profundidadMm: numeric('profundidad_mm', { precision: 8, scale: 2 }).notNull(),
+    espesorMm: numeric('espesor_mm', { precision: 5, scale: 2 }).notNull(),
+    tipoPlaca: varchar('tipo_placa', { length: 100 }).notNull(),
+    colorCodigo: varchar('color_codigo', { length: 100 }).notNull(),
+    esLaqueado: boolean('es_laqueado').notNull().default(false),
+    esEnchapado: boolean('es_enchapado').notNull().default(false),
+    filosCantidad: integer('filos_cantidad').notNull().default(0),
+    filosDetalle: varchar('filos_detalle', { length: 100 }),
+    observacion: text('observacion'),
+    cargadoEnFlete: boolean('cargado_en_flete').notNull().default(false),
+    fechaCargado: timestamp('fecha_cargado', { withTimezone: true }),
+    creadoEl: timestamp('creado_el', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('idx_despiece_piezas_ot').on(t.otId, t.numeroBulto),
+    index('idx_despiece_piezas_modulo').on(t.moduloId),
+  ]
+);
+
+export const otHerrajesLista = pgTable(
+  'ot_herrajes_lista',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+    otId: bigint('ot_id', { mode: 'number' })
+      .notNull()
+      .references(() => ordenesTrabajo.id, { onDelete: 'cascade' }),
+    muebleNumero: integer('mueble_numero').notNull().default(1),
+    herrajeNombre: varchar('herraje_nombre', { length: 150 }).notNull(),
+    codigoSku: varchar('codigo_sku', { length: 50 }),
+    cantidad: integer('cantidad').notNull(),
+    entregadoPorPanol: boolean('entregado_por_panol').notNull().default(false),
+    entregadoPorNombre: varchar('entregado_por_nombre', { length: 120 }),
+    fechaEntregaPanol: timestamp('fecha_entrega_panol', { withTimezone: true }),
+    observaciones: text('observaciones'),
+    creadoEl: timestamp('creado_el', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('idx_herrajes_ot').on(t.otId, t.muebleNumero)]
+);
+
+/* ------------------------------------------------------------------ */
+/* 5. Logística y Despacho Final                                       */
+/* ------------------------------------------------------------------ */
+
+export const despachosFlete = pgTable(
+  'despachos_flete',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+    otId: bigint('ot_id', { mode: 'number' })
+      .notNull()
+      .references(() => ordenesTrabajo.id, { onDelete: 'cascade' }),
+    numeroRemito: varchar('numero_remito', { length: 60 }),
+    choferNombre: varchar('chofer_nombre', { length: 120 }),
+    patenteVehiculo: varchar('patente_vehiculo', { length: 30 }),
+    bultosTotales: integer('bultos_totales').notNull().default(0),
+    bultosCargados: integer('bultos_cargados').notNull().default(0),
+    despachadoPor: varchar('despachado_por', { length: 120 }),
+    fechaDespacho: timestamp('fecha_despacho', { withTimezone: true }),
+    observaciones: text('observaciones'),
+    creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('idx_despachos_ot').on(t.otId)]
+);
+
+/* ------------------------------------------------------------------ */
+/* 6. Control de Calidad (QMS)                                         */
+/* ------------------------------------------------------------------ */
+
+export const noConformidades = pgTable(
+  'no_conformidades',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+    otId: bigint('ot_id', { mode: 'number' })
+      .notNull()
+      .references(() => ordenesTrabajo.id, { onDelete: 'cascade' }),
+    sectorId: bigint('sector_id', { mode: 'number' })
+      .notNull()
+      .references(() => sectores.id),
+    operarioResponsable: varchar('operario_responsable', { length: 120 }),
+    encargadoReporta: varchar('encargado_reporta', { length: 120 }).notNull(),
+    tipoFalla: varchar('tipo_falla', { length: 80 }).notNull(),
+    observacion: text('observacion'),
+    fotoUrl: text('foto_url'),
+    estado: estadoQmsEnum('estado').notNull().default('Pendiente'),
+    accionCorrectiva: text('accion_correctiva'),
+    resueltoPor: varchar('resuelto_por', { length: 120 }),
+    fechaResolucion: timestamp('fecha_resolucion', { withTimezone: true }),
+    fechaRegistro: timestamp('fecha_registro', { withTimezone: true }).notNull().defaultNow(),
+    fechaActualizacion: timestamp('fecha_actualizacion', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('idx_nc_ot').on(t.otId, t.fechaRegistro),
+    index('idx_nc_sector').on(t.sectorId, t.fechaRegistro),
+    index('idx_nc_estado').on(t.estado, t.fechaRegistro),
+  ]
+);
+
+/* ------------------------------------------------------------------ */
+/* 7. Mantenimiento Preventivo (TPM)                                   */
+/* ------------------------------------------------------------------ */
+
+export const maquinasTpm = pgTable(
+  'maquinas_tpm',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+    sectorId: bigint('sector_id', { mode: 'number' })
+      .notNull()
+      .references(() => sectores.id, { onDelete: 'cascade' }),
+    nombreMaquina: varchar('nombre_maquina', { length: 120 }).notNull(),
+    tareaMantenimiento: text('tarea_mantenimiento').notNull(),
+    intervaloHorasTarget: doublePrecision('intervalo_horas_target').notNull().default(100),
+    horasUltimoMantenimiento: doublePrecision('horas_ultimo_mantenimiento').notNull().default(0),
+    activo: boolean('activo').notNull().default(true),
+    fechaCreacion: timestamp('fecha_creacion', { withTimezone: true }).notNull().defaultNow(),
+    fechaActualizacion: timestamp('fecha_actualizacion', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('uq_tpm_sector_maquina').on(t.sectorId, sql`lower(${t.nombreMaquina})`),
+    index('idx_tpm_sector').on(t.sectorId),
+  ]
+);
+
+export const historialMantenimiento = pgTable(
+  'historial_mantenimiento',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+    maquinaTpmId: bigint('maquina_tpm_id', { mode: 'number' })
+      .notNull()
+      .references(() => maquinasTpm.id, { onDelete: 'cascade' }),
+    tecnicoOperario: varchar('tecnico_operario', { length: 120 }).notNull(),
+    fechaHora: timestamp('fecha_hora', { withTimezone: true }).notNull().defaultNow(),
+    horasAcumuladasAlService: doublePrecision('horas_acumuladas_al_service').notNull().default(0),
+    observaciones: text('observaciones'),
+    fechaCreacion: timestamp('fecha_creacion', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('idx_hist_tpm_maquina').on(t.maquinaTpmId, t.fechaHora)]
+);
+
+/* ------------------------------------------------------------------ */
+/* 8. Objetivos Mensuales de Producción                                */
+/* ------------------------------------------------------------------ */
+
+export const objetivosProduccion = pgTable('objetivos_produccion', {
+  id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+  periodo: varchar('periodo', { length: 7 }).notNull().unique(),
+  metaMetrosTotales: numeric('meta_metros_totales', { precision: 10, scale: 2 })
+    .notNull()
+    .default('1200.00'),
+  metaMetrosPlacares: numeric('meta_metros_placares', { precision: 10, scale: 2 })
+    .notNull()
+    .default('800.00'),
+  metaMetrosCocinas: numeric('meta_metros_cocinas', { precision: 10, scale: 2 })
+    .notNull()
+    .default('400.00'),
+  metaUnidadesTotales: numeric('meta_unidades_totales', { precision: 12, scale: 2 }),
+  metaMontoTotal: numeric('meta_monto_total', { precision: 14, scale: 2 }),
+  categoriaOArea: varchar('categoria_o_area', { length: 40 }),
+  creadoEl: timestamp('creado_el', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/* ------------------------------------------------------------------ */
+/* Relaciones Drizzle (para consultas tipadas con `db.query.*`)        */
+/* ------------------------------------------------------------------ */
+
+export const ordenesTrabajoRelations = relations(ordenesTrabajo, ({ many }) => ({
+  registros: many(registrosTiempos),
+  materiales: many(otMateriales),
+  modulos: many(otDespieceModulos),
+  piezas: many(otDespiecePiezas),
+  herrajes: many(otHerrajesLista),
+  noConformidades: many(noConformidades),
+  despachos: many(despachosFlete),
+}));
+
+export const registrosTiemposRelations = relations(registrosTiempos, ({ one, many }) => ({
+  ot: one(ordenesTrabajo, { fields: [registrosTiempos.otId], references: [ordenesTrabajo.id] }),
+  sector: one(sectores, { fields: [registrosTiempos.sectorId], references: [sectores.id] }),
+  pausas: many(eventosPausa),
+}));
+
+// --- Módulos / Líneas configurables ---
+export const modulosProduccion = pgTable('modulos_produccion', {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  nombre: varchar('nombre', { length: 120 }).notNull().unique(),
+  descripcion: text('descripcion'),
+  activo: boolean('activo').notNull().default(true),
+  creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
+});
+
+// --- Etapas por Sector (dinámicas y editables) ---
+export const etapasSector = pgTable(
+  'etapas_sector',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    sectorId: bigint('sector_id', { mode: 'number' })
+      .notNull()
+      .references(() => sectores.id, { onDelete: 'cascade' }),
+    nombreEtapa: varchar('nombre_etapa', { length: 120 }).notNull(),
+    orden: integer('orden').notNull().default(1),
+    colorBadge: varchar('color_badge', { length: 32 }).notNull().default('slate'),
+    esTerminal: boolean('es_terminal').notNull().default(false),
+    activo: boolean('activo').notNull().default(true),
+  },
+  (t) => [index('idx_etapas_sector').on(t.sectorId, t.orden)],
+);
+
+// --- Seguimiento de Piezas por OT ---
+export const seguimientoPiezas = pgTable(
+  'seguimiento_piezas',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    otId: bigint('ot_id', { mode: 'number' }).references(() => ordenesTrabajo.id, {
+      onDelete: 'set null',
+    }),
+    numeroOt: varchar('numero_ot', { length: 60 }).notNull(),
+    clienteNombre: varchar('cliente_nombre', { length: 160 }).notNull(),
+    moduloId: bigint('modulo_id', { mode: 'number' }).references(() => modulosProduccion.id, {
+      onDelete: 'set null',
+    }),
+    fechaRegistro: date('fecha_registro').notNull(),
+    fechaEntrega: date('fecha_entrega'),
+    tipoPieza: varchar('tipo_pieza', { length: 120 }).notNull(),
+    medidas: varchar('medidas', { length: 120 }),
+    color: varchar('color', { length: 120 }),
+    cantidad: integer('cantidad').notNull().default(1),
+    notas: text('notas'),
+    // Orden al Encargado de Corte
+    ordenCorteEnviada: boolean('orden_corte_enviada').notNull().default(false),
+    fechaOrdenCorte: timestamp('fecha_orden_corte', { withTimezone: true }),
+    encargadoCorteId: bigint('encargado_corte_id', { mode: 'number' }).references(
+      () => operarios.id,
+      { onDelete: 'set null' },
+    ),
+    // Sector, Etapa y Responsable de seguimiento
+    sectorActualId: bigint('sector_actual_id', { mode: 'number' }).references(() => sectores.id, {
+      onDelete: 'set null',
+    }),
+    etapaActualId: bigint('etapa_actual_id', { mode: 'number' }).references(() => etapasSector.id, {
+      onDelete: 'set null',
+    }),
+    encargadoSeguimientoId: bigint('encargado_seguimiento_id', { mode: 'number' }).references(
+      () => operarios.id,
+      { onDelete: 'set null' },
+    ),
+    estadoCompletitud: varchar('estado_completitud', { length: 32 })
+      .notNull()
+      .default('Pendiente'), // 'Pendiente' | 'En Ruta' | 'Listo' | 'Reproceso'
+    creadoPorUsuarioId: bigint('creado_por_usuario_id', { mode: 'number' }).references(
+      () => usuarios.id,
+      { onDelete: 'set null' },
+    ),
+    creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
+    actualizadoEn: timestamp('actualizado_en', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('idx_seg_piezas_ot').on(t.numeroOt),
+    index('idx_seg_piezas_sector').on(t.sectorActualId),
+    index('idx_seg_piezas_entrega').on(t.fechaEntrega),
+  ],
+);
+
+// --- Historial / Trazabilidad de movimientos de cada pieza ---
+export const seguimientoPiezasHistorial = pgTable(
+  'seguimiento_piezas_historial',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    piezaId: bigint('pieza_id', { mode: 'number' })
+      .notNull()
+      .references(() => seguimientoPiezas.id, { onDelete: 'cascade' }),
+    sectorAnteriorId: bigint('sector_anterior_id', { mode: 'number' }).references(
+      () => sectores.id,
+      { onDelete: 'set null' },
+    ),
+    sectorNuevoId: bigint('sector_nuevo_id', { mode: 'number' }).references(() => sectores.id, {
+      onDelete: 'set null',
+    }),
+    etapaNombre: varchar('etapa_nombre', { length: 120 }),
+    detalleCambio: text('detalle_cambio').notNull(),
+    usuarioNombre: varchar('usuario_nombre', { length: 120 }).notNull(),
+    creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('idx_seg_hist_pieza').on(t.piezaId, t.creadoEn)],
+);
+
+function bigserial(arg0: string, arg1: { mode: 'number' | 'bigint' }) {
+  return pgBigserial(arg0, arg1);
+}

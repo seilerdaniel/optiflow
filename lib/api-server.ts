@@ -1,6 +1,4 @@
-import { cookies } from 'next/headers';
-
-import { ApiError, requestJson } from '@/lib/api';
+import { ApiError, SessionConflictError } from '@/lib/api';
 import type {
   DespieceOT,
   EstadoPlanta,
@@ -11,36 +9,115 @@ import type {
   QMSResponse,
   SectoresResponse,
   TPMResponse,
+  UsuarioActualResponse,
 } from '@/types/optiflow';
 
-/**
- * Origen absoluto del API legado, sólo accesible desde el servidor.
- * En desarrollo: `npm run dev:api` escucha en 127.0.0.1:3000.
- */
-const API_ORIGIN = process.env.OPTIFLOW_API_ORIGIN ?? 'http://127.0.0.1:3000';
+import { GET as routeObjetivoCorte } from '@/app/api/metricas/objetivo-corte/route';
+import { GET as routeEstado } from '@/app/api/estado/route';
+import { GET as routeOrdenes } from '@/app/api/ordenes/route';
+import { GET as routeSectores } from '@/app/api/sectores/route';
+import { GET as routeOperarios } from '@/app/api/operarios/route';
+import { GET as routeMateriales } from '@/app/api/materiales/catalogo/route';
+import { GET as routeQMS } from '@/app/api/qms/no-conformidades/route';
+import { GET as routeTPM } from '@/app/api/tpm/route';
+import { GET as routeUsuario } from '@/app/api/auth/usuario/route';
+import { GET as routeDespiece } from '@/app/api/ot/[id]/despiece/route';
 
 export type ApiResult<T> =
   | { ok: true; data: T }
   | { ok: false; error: string; status: number | null; detail: unknown };
 
+type ContextoRuta = { params: Promise<Record<string, string>> };
+type ManejadorRuta = (request: Request, contexto: ContextoRuta) => Promise<Response>;
+
 /**
- * Server-side fetch con reenvío de la cookie de sesión.
- *
- * Las reglas de negocio (incluido el 409 de sesión activa) las sigue
- * resolviendo el API Node/PostgreSQL. Next.js sólo presenta el resultado.
+ * Los Server Components ya no dependen del API legado en 127.0.0.1:3000.
+ * Se invocan directamente los route handlers internos (que siguen validando
+ * sesión y permisos) y se reutiliza su misma serialización JSON.
+ */
+const RUTAS_GET: Record<string, ManejadorRuta | undefined> = {
+  '/api/metricas/objetivo-corte': routeObjetivoCorte as unknown as ManejadorRuta,
+  '/api/estado': routeEstado as unknown as ManejadorRuta,
+  '/api/ordenes': routeOrdenes as unknown as ManejadorRuta,
+  '/api/sectores': routeSectores as unknown as ManejadorRuta,
+  '/api/operarios': routeOperarios as unknown as ManejadorRuta,
+  '/api/materiales/catalogo': routeMateriales as unknown as ManejadorRuta,
+  '/api/qms/no-conformidades': routeQMS as unknown as ManejadorRuta,
+  '/api/tpm': routeTPM as unknown as ManejadorRuta,
+  '/api/auth/usuario': routeUsuario as unknown as ManejadorRuta,
+};
+
+const RUTA_DESPECE = /^\/api\/ot\/(\d+)\/despiece$/;
+
+function esRegistro(valor: unknown): valor is Record<string, unknown> {
+  return typeof valor === 'object' && valor !== null;
+}
+
+function mensajeError(payload: unknown, status: number): string {
+  if (esRegistro(payload) && typeof payload.error === 'string' && payload.error.trim()) {
+    return payload.error;
+  }
+  return `La ruta interna respondió con estado ${status}.`;
+}
+
+function resolverRuta(pathname: string): { manejador: ManejadorRuta; params: Record<string, string> } | null {
+  const manejador = RUTAS_GET[pathname];
+  if (manejador) return { manejador, params: {} };
+
+  const despiece = RUTA_DESPECE.exec(pathname);
+  if (despiece) {
+    return { manejador: routeDespiece as unknown as ManejadorRuta, params: { id: despiece[1] } };
+  }
+
+  return null;
+}
+
+/**
+ * Server-side data access sin salto HTTP: resuelve el handler interno en el
+ * mismo proceso y devuelve su JSON tipado.
  */
 export async function serverFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const cookieHeader = (await cookies()).toString();
-  const normalized = path.startsWith('/') ? path : `/${path}`;
+  const metodo = (init.method ?? 'GET').toUpperCase();
+  if (metodo !== 'GET') {
+    throw new ApiError('serverFetch solo admite lecturas GET.', 405);
+  }
 
-  return requestJson<T>(`${API_ORIGIN}${normalized}`, {
-    ...init,
-    cache: 'no-store',
-    headers: {
-      ...(cookieHeader ? { cookie: cookieHeader } : {}),
-      ...init.headers,
-    },
+  const url = new URL(path.startsWith('/') ? path : `/${path}`, 'http://interno.local');
+  const ruta = resolverRuta(url.pathname);
+  if (!ruta) {
+    throw new ApiError(`Ruta interna no soportada: ${url.pathname}`, 404);
+  }
+
+  const request = new Request(url, {
+    method: 'GET',
+    headers: init.headers as HeadersInit | undefined,
   });
+
+  const response = await ruta.manejador(request, { params: Promise.resolve(ruta.params) });
+  const text = await response.text();
+
+  let payload: unknown = null;
+  if (text) {
+    try {
+      payload = JSON.parse(text) as unknown;
+    } catch {
+      payload = text;
+    }
+  }
+
+  if (response.status === 409) {
+    throw new SessionConflictError(
+      mensajeError(payload, response.status),
+      esRegistro(payload) && 'detalle' in payload ? payload.detalle : payload,
+    );
+  }
+
+  if (!response.ok) {
+    const detail = esRegistro(payload) && 'detalle' in payload ? payload.detalle : null;
+    throw new ApiError(mensajeError(payload, response.status), response.status, detail);
+  }
+
+  return payload as T;
 }
 
 export async function safeServerFetch<T>(path: string, init: RequestInit = {}): Promise<ApiResult<T>> {
@@ -58,7 +135,7 @@ export async function safeServerFetch<T>(path: string, init: RequestInit = {}): 
 
     return {
       ok: false,
-      error: 'Error inesperado al consultar el API.',
+      error: 'Error inesperado al consultar los datos internos.',
       status: null,
       detail: error,
     };
@@ -112,4 +189,8 @@ export function getTPM(): Promise<TPMResponse> {
 
 export function getDespiece(otId: number): Promise<DespieceOT> {
   return serverFetch<DespieceOT>(`/api/ot/${otId}/despiece`);
+}
+
+export function getUsuarioActual(): Promise<UsuarioActualResponse> {
+  return serverFetch<UsuarioActualResponse>('/api/auth/usuario');
 }

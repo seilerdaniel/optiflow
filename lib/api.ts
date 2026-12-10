@@ -1,10 +1,9 @@
 /**
  * Cliente HTTP compartido por Server Components y Client Components.
  *
- * - En el navegador se usan rutas relativas (`/api/...`). El rewrite de
- *   `next.config.ts` las envía al API legado conservando la cookie de sesión.
- * - En el servidor, `lib/api-server.ts` arma la URL absoluta y reenvía la
- *   cookie del request original.
+ * - En el navegador se usan rutas relativas (`/api/...`), servidas por los
+ *   Route Handlers de Next.js.
+ * - En el servidor, `lib/api-server.ts` invoca esos mismos handlers en proceso.
  */
 
 export class ApiError extends Error {
