@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { and, desc, eq, ilike, or } from 'drizzle-orm';
+import { and, desc, eq, ilike, isNull, or } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import {
   etapasSector,
@@ -11,6 +11,11 @@ import {
   seguimientoPiezasHistorial,
 } from '@/lib/db/schema';
 import { limpiarTexto, parseIdPositivo, requerirGestion, requerirSesion } from '@/lib/seguimiento/helpers';
+import {
+  esEstadoCompletitudValido,
+  esSubprocesoValido,
+  normalizarSubproceso,
+} from '@/lib/seguimiento/estados';
 
 export async function GET(request: Request) {
   const auth = await requerirSesion();
@@ -24,13 +29,19 @@ export async function GET(request: Request) {
     ? parseIdPositivo(searchParams.get('encargadoId')!)
     : null;
   const corteParam = searchParams.get('ordenCorte');
+  const subprocesoParam = searchParams.get('subproceso');
+  const incluirArchivadas = searchParams.get('archivadas') === '1';
 
   const condiciones = [];
+  if (!incluirArchivadas) condiciones.push(isNull(seguimientoPiezas.archivadoEn));
   if (otParam) condiciones.push(ilike(seguimientoPiezas.numeroOt, `%${otParam}%`));
   if (sectorId) condiciones.push(eq(seguimientoPiezas.sectorActualId, sectorId));
   if (encargadoId) condiciones.push(eq(seguimientoPiezas.encargadoSeguimientoId, encargadoId));
   if (corteParam === 'true') condiciones.push(eq(seguimientoPiezas.ordenCorteEnviada, true));
   if (corteParam === 'false') condiciones.push(eq(seguimientoPiezas.ordenCorteEnviada, false));
+  if (subprocesoParam && esSubprocesoValido(subprocesoParam)) {
+    condiciones.push(eq(seguimientoPiezas.subproceso, subprocesoParam));
+  }
   if (buscar) {
     condiciones.push(
       or(
@@ -66,6 +77,7 @@ export async function GET(request: Request) {
     const eta = p.etapaActualId ? etaMap.get(p.etapaActualId) : undefined;
     const enc = p.encargadoSeguimientoId ? opeMap.get(p.encargadoSeguimientoId) : undefined;
     const corteEnc = p.encargadoCorteId ? opeMap.get(p.encargadoCorteId) : undefined;
+    const resp = p.operarioResponsableId ? opeMap.get(p.operarioResponsableId) : undefined;
     const mod = p.moduloId ? modMap.get(p.moduloId) : undefined;
 
     return {
@@ -76,6 +88,7 @@ export async function GET(request: Request) {
       color_etapa: eta?.colorBadge ?? null,
       encargado_nombre: enc?.nombre ?? null,
       encargado_corte_nombre: corteEnc?.nombre ?? null,
+      operario_responsable_nombre: resp?.nombre ?? null,
       modulo_nombre: mod?.nombre ?? null,
     };
   });
@@ -109,6 +122,30 @@ export async function POST(request: Request) {
   const fechaEntrega = limpiarTexto(body.fecha_entrega, 20);
   const ordenCorteEnviada = Boolean(body.orden_corte_enviada);
 
+  const estadoCompletitud = limpiarTexto(body.estado_completitud, 32) ?? 'Pendiente';
+  if (!esEstadoCompletitudValido(estadoCompletitud)) {
+    return NextResponse.json(
+      {
+        error: 'Estado de completitud inválido. Valores permitidos: Pendiente, En Ruta, Listo, Reproceso.',
+      },
+      { status: 400 },
+    );
+  }
+
+  let subproceso = null as ReturnType<typeof normalizarSubproceso>;
+  if (body.subproceso !== undefined && body.subproceso !== null && body.subproceso !== '') {
+    subproceso = normalizarSubproceso(body.subproceso);
+    if (!subproceso) {
+      return NextResponse.json(
+        {
+          error:
+            'Subproceso inválido. Valores permitidos: Troncal, Vidrio, Lustre, Herrería, Especiales, Mecanizado.',
+        },
+        { status: 400 },
+      );
+    }
+  }
+
   let otId: number | null = body.ot_id ? parseIdPositivo(String(body.ot_id)) : null;
   if (!otId) {
     const [otEncontrada] = await db
@@ -140,6 +177,7 @@ export async function POST(request: Request) {
       numeroOt,
       clienteNombre,
       moduloId,
+      subproceso,
       fechaRegistro,
       fechaEntrega,
       tipoPieza,
@@ -153,7 +191,7 @@ export async function POST(request: Request) {
       sectorActualId,
       etapaActualId,
       encargadoSeguimientoId,
-      estadoCompletitud: limpiarTexto(body.estado_completitud, 32) ?? 'Pendiente',
+      estadoCompletitud,
       creadoPorUsuarioId: auth.sesion.id,
     })
     .returning();
@@ -163,7 +201,8 @@ export async function POST(request: Request) {
     sectorAnteriorId: null,
     sectorNuevoId: sectorActualId,
     etapaNombre: null,
-    detalleCambio: `Alta de pieza (${cantidad}x ${tipoPieza})${ordenCorteEnviada ? ' · Orden de corte enviada' : ''}`,
+    tipoEvento: 'alta',
+    detalleCambio: `Alta de pieza (${cantidad}x ${tipoPieza})${subproceso ? ` · Subproceso ${subproceso}` : ''}${ordenCorteEnviada ? ' · Orden de corte enviada' : ''}`,
     usuarioNombre: auth.sesion.nombre,
   });
 

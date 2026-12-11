@@ -35,6 +35,20 @@ const FORM_INICIAL: FormOT = {
   requiere_especiales: false,
 };
 
+type CrearOTResponse = {
+  id?: number | string;
+  orden?: OrdenTrabajo | null;
+  ot?: OrdenTrabajo | null;
+};
+
+function extraerIdOt(data: CrearOTResponse | OrdenTrabajo | null | undefined): number | null {
+  if (!data || typeof data !== 'object') return null;
+  const candidato = data as CrearOTResponse & OrdenTrabajo;
+  const raw = candidato.id ?? candidato.orden?.id ?? candidato.ot?.id;
+  const id = Number(raw);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
 function mensajeDeError(error: unknown): string {
   if (isApiError(error)) {
     const detalle = error.detail;
@@ -106,12 +120,21 @@ export function NuevaOTForm({ abrir }: { abrir: boolean }) {
     setBusy(true);
     setError(null);
     try {
-      const ot = await browserApi<OrdenTrabajo>('/api/ordenes', {
+      const data = await browserApi<CrearOTResponse | OrdenTrabajo>('/api/ordenes', {
         method: 'POST',
         body: JSON.stringify(payload),
       });
+      const nuevoId = extraerIdOt(data);
+
+      if (nuevoId === null) {
+        setError(
+          'La OT se creó, pero el API no devolvió un identificador válido. Revisá el listado de órdenes antes de cargar el despiece.',
+        );
+        return;
+      }
+
       setForm(FORM_INICIAL);
-      router.push(`/admin/oficina-tecnica/despiece?ot=${ot.id}`);
+      router.push(`/admin/oficina-tecnica/despiece?ot=${nuevoId}`);
     } catch (err) {
       setError(mensajeDeError(err));
     } finally {

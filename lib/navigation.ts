@@ -38,6 +38,12 @@ export const navSections: NavSection[] = [
         icon: DashboardIcon,
       },
       {
+        href: '/admin/centro-encargado',
+        label: 'Centro Encargados',
+        description: 'Vista diaria de flujos, metas y estadísticas de planta.',
+        icon: OperatorsIcon,
+      },
+      {
         href: '/admin/ordenes',
         label: 'Órdenes de trabajo',
         description: 'Listado de OTs, avance y hojas de ruta.',

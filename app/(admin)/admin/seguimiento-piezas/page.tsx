@@ -1,6 +1,6 @@
 import React from 'react';
 import { redirect } from 'next/navigation';
-import { asc, desc, eq } from 'drizzle-orm';
+import { asc, desc, eq, isNull } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import {
   etapasSector,
@@ -23,7 +23,11 @@ export default async function SeguimientoPiezasPage() {
 
   const [piezasRows, sectoresRows, etapasRows, operariosRows, modulosRows, ordenes] =
     await Promise.all([
-      db.select().from(seguimientoPiezas).orderBy(desc(seguimientoPiezas.id)),
+      db
+        .select()
+        .from(seguimientoPiezas)
+        .where(isNull(seguimientoPiezas.archivadoEn))
+        .orderBy(desc(seguimientoPiezas.id)),
       db.select().from(sectores).orderBy(asc(sectores.ordenFlujo), asc(sectores.id)),
       db.select().from(etapasSector).orderBy(asc(etapasSector.orden), asc(etapasSector.id)),
       db.select().from(operarios).where(eq(operarios.activo, true)).orderBy(asc(operarios.nombre)),

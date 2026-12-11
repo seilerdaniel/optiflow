@@ -17,7 +17,13 @@ export type LineaOT = 'Placares' | 'Cocinas';
 /** Línea/área de un sector. `Compartido` y `General` aplican a ambas líneas. */
 export type LineaArea = LineaOT | 'Compartido' | 'General';
 
-export type EstadoOT = 'En Cola' | 'En Producción' | 'Detenido' | 'Finalizado';
+export type EstadoOT =
+  | 'En Cola'
+  | 'En Producción'
+  | 'Detenido'
+  | 'Lista para Despacho'
+  | 'Entregado'
+  | 'Finalizado';
 
 export type EstadoEtapa = 'En Proceso' | 'Pausado' | 'Finalizado';
 
@@ -42,6 +48,16 @@ export type EstadoNoConformidad = 'Pendiente' | 'En Reproceso' | 'Resuelto' | 'D
 
 export type EstadoTPM = 'ok' | 'advertencia' | 'critico';
 
+/** Estado operativo de un subflujo especial dentro de una OT. */
+export type EstadoSubflujo =
+  | 'no_aplica'
+  | 'pendiente'
+  | 'en_proceso'
+  | 'pausado'
+  | 'finalizado';
+
+export type EstadoRetrasoOrden = 'vencida' | 'hoy' | 'proxima' | 'en_plazo' | 'sin_fecha';
+
 /* ------------------------------------------------------------------ */
 /* Sectores                                                            */
 /* ------------------------------------------------------------------ */
@@ -57,6 +73,11 @@ export interface Sector {
   /** Texto libre del maestro: "José" o "Joel, Tiago"; null si no hay sugeridos. */
   operarios_sugeridos: string | null;
   activo: boolean;
+  /** Minutos de etapa abierta antes de marcar alerta en el Centro de Encargados. */
+  umbral_alerta_minutos?: number;
+  /** Operario marcado como encargado del sector (derivado del maestro). */
+  encargado_id?: number | null;
+  encargado_nombre?: string | null;
   /** Enriquecimiento de `GET /api/sectores`: etapas abiertas ahora mismo. */
   etapas_abiertas?: number;
   /** Enriquecimiento de `GET /api/sectores`: OTs con etapas abiertas. */
@@ -72,6 +93,11 @@ export interface Operario {
   nombre: string;
   activo: boolean;
   fecha_creacion: string;
+  /** Sector habitual asignado en el maestro (opcional). */
+  sector_habitual_id?: number | null;
+  sector_habitual_nombre?: string | null;
+  /** Marca de encargado del sector habitual (ej. Pablo en Especiales). */
+  es_encargado?: boolean;
   /** Enriquecimiento de `GET /api/operarios?todos=1`. */
   etapas?: number;
   etapas_abiertas?: number;
@@ -177,10 +203,23 @@ export interface EstadoPlanta {
 /* ------------------------------------------------------------------ */
 
 export interface ProgresoOT {
+  /** Sectores troncales únicos requeridos (excluye subflujos especiales paralelos). */
   sectores_requeridos: number;
   sectores_finalizados: number;
   porcentaje: number;
   finalizados_ids: number[];
+}
+
+/** Avance de cada subflujo especial (Vidrio, Lustre, Herrería, Especiales). */
+export interface SubflujoOT {
+  clave: ClaveEspecial;
+  nombre: string;
+  nombre_corto: string;
+  sector_id: number | null;
+  aplica: boolean;
+  estado: EstadoSubflujo;
+  estado_label: 'No aplica' | 'Pendiente' | 'En Proceso' | 'Pausado' | 'Finalizado';
+  motivo_bloqueo: string | null;
 }
 
 export interface SectorActualOT {
@@ -212,6 +251,13 @@ export interface OrdenTrabajo {
   /* Enriquecimiento de `GET /api/ordenes` y `GET /api/ordenes/:id`. */
   sectores_requeridos?: number[];
   progreso?: ProgresoOT;
+  /** Avance sólo del flujo troncal, sin los subflujos especiales paralelos. */
+  progreso_troncal?: {
+    sectores_requeridos: number;
+    sectores_finalizados: number;
+    porcentaje: number;
+  };
+  subflujos?: SubflujoOT[];
   minutos_acumulados?: number;
   etapa_activa?: RegistroTiempo | null;
   sectores_bloqueados?: Record<string, string>;
@@ -222,6 +268,9 @@ export interface OrdenTrabajo {
   resumen_materiales?: ResumenMateriales;
   alertas?: NoConformidad[];
   alertas_abiertas?: number;
+  herrajes_pendientes_panol?: number;
+  bultos_totales?: number;
+  bultos_cargados?: number;
   /** Sólo presente en `GET /api/ordenes/:id`. */
   registros?: RegistroTiempo[];
 }
@@ -548,6 +597,156 @@ export interface MetricasObjetivo {
   serie: SerieMeta[];
   ots_contadas: number;
   generado_en: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* Módulo Especiales                                                    */
+/* ------------------------------------------------------------------ */
+
+export type EstadoEspecial = 'pendiente' | 'en proceso' | 'completado';
+
+export interface EtapaEspecialRegistro {
+  hecho: boolean;
+  /** Fecha YYYY-MM-DD o null. */
+  fecha: string | null;
+}
+
+/** Mapa de etapas por pieza: las máquinas no exigen orden fijo. */
+export type EtapasEspeciales = Record<string, EtapaEspecialRegistro>;
+
+/** Pieza del sector Especiales tal como la expone el API. */
+export interface PiezaEspecial {
+  id: number;
+  ot_id: number | null;
+  numero_ot: string;
+  ot_cliente: string | null;
+  cliente_nombre: string;
+  linea_area: LineaArea | null;
+  tipo_pieza: string;
+  detalles: string | null;
+  medidas: string | null;
+  especificaciones: string | null;
+  operario_responsable_id: number | null;
+  operario_responsable_nombre: string | null;
+  fecha_registro: string;
+  fecha_entrega: string | null;
+  fecha_real: string | null;
+  estado_especial: EstadoEspecial;
+  etapas_especiales: EtapasEspeciales | null;
+  sector_actual_id: number | null;
+  nombre_sector: string | null;
+  nombre_corto_sector?: string | null;
+  subproceso?: string | null;
+  estado_completitud?: string;
+}
+
+export interface SubprocesoResumenPiezas {
+  subproceso: string;
+  total: number;
+  listas: number;
+  pendientes: number;
+}
+
+/** Desglose de piezas/módulos por OT para la vista del encargado. */
+export interface PiezasPorOT {
+  ot_id: number;
+  numero_ot: string;
+  cliente: string;
+  linea_area: LineaOT;
+  total: number;
+  listas: number;
+  pendientes: number;
+  especiales: number;
+  especiales_completadas: number;
+  por_subproceso: SubprocesoResumenPiezas[];
+  por_modulo: Array<{ modulo: string; total: number; listas: number }>;
+  piezas: Array<{
+    id: number;
+    tipo_pieza: string;
+    subproceso: string | null;
+    estado_completitud: string;
+    estado_especial: string | null;
+    nombre_sector: string | null;
+    modulo_nombre: string | null;
+    fecha_entrega: string | null;
+  }>;
+}
+
+/* ------------------------------------------------------------------ */
+/* Centro de Encargados                                                */
+/* ------------------------------------------------------------------ */
+
+export interface OrdenFlujoEncargado {
+  id: number;
+  numero_ot: string;
+  cliente: string;
+  modelo: string | null;
+  linea_area: LineaOT;
+  metros_lineales: number;
+  estado_general: EstadoOT;
+  fecha_prometida: string | null;
+  progreso: ProgresoOT;
+  progreso_troncal: {
+    sectores_requeridos: number;
+    sectores_finalizados: number;
+    porcentaje: number;
+  };
+  sector_actual: SectorActualOT | null;
+  operario_activo: string | null;
+  minutos_acumulados: number;
+  etapas_completadas: number;
+  alertas_qms: number;
+  panol_pendientes: number;
+  bultos_totales: number;
+  bultos_cargados: number;
+  bultos_pendientes: number;
+  subflujos: SubflujoOT[];
+  retraso: {
+    estado: EstadoRetrasoOrden;
+    vencida: boolean;
+    dias_restantes: number | null;
+  };
+  bloqueos: string[];
+}
+
+export interface TpmAlertaEncargado {
+  id: number;
+  nombre_maquina: string;
+  nombre_sector: string;
+  pct_uso: number;
+  estado: Extract<EstadoTPM, 'advertencia' | 'critico'>;
+}
+
+export interface EstadisticasEncargado {
+  etapas_abiertas: number;
+  etapas_excedidas: number;
+  ots_por_estado: {
+    'En Cola': number;
+    'En Producción': number;
+    Detenido: number;
+    'Lista para Despacho': number;
+  };
+  horas_hombre_mes: number;
+  qms_abiertas: number;
+  tpm: {
+    advertencias: number;
+    criticas: number;
+    maquinas: TpmAlertaEncargado[];
+  };
+}
+
+export interface ResumenEncargadoResponse {
+  usuario: UsuarioSesion;
+  generado_en: string;
+  meta_corte: MetricasObjetivo;
+  ordenes_flujo: OrdenFlujoEncargado[];
+  estadisticas: EstadisticasEncargado;
+  /** Piezas del subproceso Especiales (no archivadas). */
+  especiales: PiezaEspecial[];
+  /** Desglose de piezas por OT activa: subprocesos, listas y pendientes. */
+  piezas_por_ot: PiezasPorOT[];
+  /** Operarios del sector Especiales para asignar responsable. */
+  operarios_especiales: Operario[];
 }
 
 /* ------------------------------------------------------------------ */

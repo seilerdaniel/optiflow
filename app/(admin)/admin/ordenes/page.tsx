@@ -41,15 +41,18 @@ export default async function OrdenesPage({ searchParams }: OrdenesPageProps) {
     <PageHeader
       eyebrow="Planta · Órdenes"
       title="Órdenes de trabajo"
-      description="Listado de OTs con su avance por sectores, sector actual y alertas de calidad. La hoja de ruta completa se abre desde el despiece."
+      description="Listado de OTs con su avance troncal por sectores, sector actual y alertas de calidad. Creá nuevas órdenes, editá sus datos generales o eliminá una OT con confirmación explícita."
       actions={
         <>
           <Link className="btn btn-ghost" href="/admin/dashboard">
             Volver al dashboard
           </Link>
-          <Link className="btn btn-primary" href="/terminal">
+          <Link className="btn btn-ghost" href="/terminal">
             <TerminalIcon className="h-4 w-4" />
             Terminal
+          </Link>
+          <Link className="btn btn-primary" href="/admin/oficina-tecnica/despiece">
+            + Nueva OT
           </Link>
         </>
       }

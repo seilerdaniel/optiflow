@@ -11,6 +11,7 @@ import { formatDateTime, formatInteger, plural } from '@/lib/format';
 import type {
   EstadoPlanta,
   IniciarEtapaResponse,
+  MotivoPausa,
   Operario,
   OperariosResponse,
   OrdenesResponse,
@@ -30,6 +31,14 @@ type Feedback = {
 };
 
 const AREA_ORDER = ['Placares', 'Cocinas', 'Compartido', 'General'] as const;
+
+const MOTIVOS_PAUSA: readonly MotivoPausa[] = [
+  'Falta de herrajes',
+  'Error de plano',
+  'Ajuste de herramienta',
+  'Rotura de placa',
+  'Otro',
+];
 
 function detailAction(detail: unknown): string | undefined {
   if (typeof detail !== 'object' || detail === null) return undefined;
@@ -80,6 +89,10 @@ export function TerminalFichaje({ initialOt }: { initialOt: number | null }) {
   const [operarioNombre, setOperarioNombre] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [finalizingId, setFinalizingId] = useState<number | null>(null);
+  const [pausingId, setPausingId] = useState<number | null>(null);
+  const [motivoPausa, setMotivoPausa] = useState<MotivoPausa>('Falta de herrajes');
+  const [observacionPausa, setObservacionPausa] = useState('');
+  const [stageBusyId, setStageBusyId] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [now, setNow] = useState<Date | null>(null);
 
@@ -276,6 +289,82 @@ export function TerminalFichaje({ initialOt }: { initialOt: number | null }) {
       if (apiError?.status === 409) setReloadKey((key) => key + 1);
     } finally {
       setFinalizingId(null);
+    }
+  }
+
+  async function handlePause(registro: RegistroTiempo): Promise<void> {
+    if (stageBusyId !== null) return;
+
+    const label = `${registro.numero_ot ?? `OT #${registro.ot_id}`} · ${registro.nombre_sector ?? `Sector #${registro.sector_id}`}`;
+    setFeedback(null);
+    setStageBusyId(registro.id);
+
+    try {
+      await browserApi<{ registro: RegistroTiempo }>(`/api/registros/${registro.id}/pausar`, {
+        method: 'POST',
+        body: JSON.stringify({
+          motivo_pausa: motivoPausa,
+          observacion: observacionPausa.trim() || undefined,
+        }),
+      });
+
+      setFeedback({
+        tone: 'warning',
+        title: 'Etapa pausada',
+        message: `${label} · ${motivoPausa}`,
+        detail: 'El tiempo pausado no se descuenta del tiempo neto de la etapa.',
+      });
+      setPausingId(null);
+      setObservacionPausa('');
+      setReloadKey((key) => key + 1);
+    } catch (error) {
+      const apiError = error instanceof ApiError ? error : null;
+      setFeedback({
+        tone: 'error',
+        title: apiError?.status === 409 ? 'La etapa ya cambió de estado' : 'Error al pausar la etapa',
+        message: apiError?.message ?? 'Ocurrió un error inesperado al pausar la etapa.',
+        detail: detailAction(apiError?.detail),
+      });
+      if (apiError?.status === 409) {
+        setPausingId(null);
+        setReloadKey((key) => key + 1);
+      }
+    } finally {
+      setStageBusyId(null);
+    }
+  }
+
+  async function handleResume(registro: RegistroTiempo): Promise<void> {
+    if (stageBusyId !== null) return;
+
+    const label = `${registro.numero_ot ?? `OT #${registro.ot_id}`} · ${registro.nombre_sector ?? `Sector #${registro.sector_id}`}`;
+    setFeedback(null);
+    setStageBusyId(registro.id);
+
+    try {
+      await browserApi<{ registro: RegistroTiempo }>(`/api/registros/${registro.id}/reanudar`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+
+      setFeedback({
+        tone: 'success',
+        title: 'Etapa reanudada',
+        message: label,
+        detail: 'El reloj vuelve a correr y la pausa queda registrada con su duración.',
+      });
+      setReloadKey((key) => key + 1);
+    } catch (error) {
+      const apiError = error instanceof ApiError ? error : null;
+      setFeedback({
+        tone: 'error',
+        title: apiError?.status === 409 ? 'La etapa ya cambió de estado' : 'Error al reanudar la etapa',
+        message: apiError?.message ?? 'Ocurrió un error inesperado al reanudar la etapa.',
+        detail: detailAction(apiError?.detail),
+      });
+      if (apiError?.status === 409) setReloadKey((key) => key + 1);
+    } finally {
+      setStageBusyId(null);
     }
   }
 
@@ -530,22 +619,92 @@ export function TerminalFichaje({ initialOt }: { initialOt: number | null }) {
                             </div>
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={() => void handleFinalize(registro)}
-                            disabled={finalizingId === registro.id}
-                            className="btn btn-danger touch-target mt-3 w-full text-sm"
-                          >
-                            {finalizingId === registro.id ? 'Finalizando…' : 'Finalizar etapa'}
-                          </button>
+                          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                            {registro.estado_etapa === 'Pausado' ? (
+                              <button
+                                type="button"
+                                onClick={() => void handleResume(registro)}
+                                disabled={stageBusyId === registro.id}
+                                className="btn btn-primary touch-target w-full text-sm"
+                              >
+                                {stageBusyId === registro.id ? 'Reanudando…' : 'Reanudar etapa'}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPausingId(pausingId === registro.id ? null : registro.id);
+                                  setObservacionPausa('');
+                                }}
+                                disabled={stageBusyId === registro.id}
+                                aria-expanded={pausingId === registro.id}
+                                className="btn btn-ghost touch-target w-full text-sm"
+                              >
+                                {pausingId === registro.id ? 'Cancelar pausa' : 'Pausar etapa'}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => void handleFinalize(registro)}
+                              disabled={finalizingId === registro.id}
+                              className="btn btn-danger touch-target w-full text-sm"
+                            >
+                              {finalizingId === registro.id ? 'Finalizando…' : 'Finalizar etapa'}
+                            </button>
+                          </div>
+
+                          {pausingId === registro.id && registro.estado_etapa !== 'Pausado' ? (
+                            <form
+                              className="mt-3 rounded-xl border border-amber-400/25 bg-amber-400/[0.06] p-3"
+                              onSubmit={(event) => {
+                                event.preventDefault();
+                                void handlePause(registro);
+                              }}
+                            >
+                              <label className="label" htmlFor={`motivo-pausa-${registro.id}`}>
+                                Motivo de la pausa
+                              </label>
+                              <select
+                                id={`motivo-pausa-${registro.id}`}
+                                value={motivoPausa}
+                                onChange={(event) => setMotivoPausa(event.target.value as MotivoPausa)}
+                                className="select mt-1 w-full"
+                                required
+                              >
+                                {MOTIVOS_PAUSA.map((motivo) => (
+                                  <option key={motivo} value={motivo}>
+                                    {motivo}
+                                  </option>
+                                ))}
+                              </select>
+                              <label className="label mt-3 block" htmlFor={`obs-pausa-${registro.id}`}>
+                                Observación (opcional)
+                              </label>
+                              <input
+                                id={`obs-pausa-${registro.id}`}
+                                value={observacionPausa}
+                                onChange={(event) => setObservacionPausa(event.target.value)}
+                                className="input mt-1 w-full"
+                                maxLength={240}
+                                placeholder="Ej.: faltan bisagras del proveedor"
+                              />
+                              <button
+                                type="submit"
+                                disabled={stageBusyId === registro.id}
+                                className="btn btn-primary touch-target mt-3 w-full text-sm"
+                              >
+                                {stageBusyId === registro.id ? 'Pausando…' : 'Confirmar pausa'}
+                              </button>
+                            </form>
+                          ) : null}
                         </li>
                       ))}
                     </ul>
                   )}
 
                   <p className="mt-4 text-[11px] leading-5 text-slate-500">
-                    La pausa con motivo y la reanudación se conectan en la Fase 2. Finalizar una etapa pausada ya
-                    está soportado por el API y descuenta el tiempo pausado.
+                    Pausar exige un motivo y congela el reloj. Reanudar guarda la duración de la pausa y
+                    finalizar descuenta ese tiempo del neto.
                   </p>
                 </div>
               </section>

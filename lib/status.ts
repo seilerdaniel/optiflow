@@ -7,6 +7,8 @@ export function toneForEstadoOT(estado: EstadoOT): BadgeTone {
       return 'cian';
     case 'Detenido':
       return 'danger';
+    case 'Lista para Despacho':
+    case 'Entregado':
     case 'Finalizado':
       return 'success';
     case 'En Cola':

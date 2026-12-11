@@ -15,12 +15,34 @@ import {
   type SectorFlujo,
 } from '@/core/flujo/reglas';
 import type {
+  ClaveEspecial,
+  EstadoSubflujo,
   LineaArea,
   LineaOT,
   OrdenTrabajo,
   RegistroTiempo,
   Sector,
+  SubflujoOT,
 } from '@/types/optiflow';
+
+const ETIQUETA_ESTADO_SUBFLUJO: Record<EstadoSubflujo, SubflujoOT['estado_label']> = {
+  no_aplica: 'No aplica',
+  pendiente: 'Pendiente',
+  en_proceso: 'En Proceso',
+  pausado: 'Pausado',
+  finalizado: 'Finalizado',
+};
+
+function estadoSubflujo(
+  aplica: boolean,
+  estado: 'Finalizado' | 'En Proceso' | 'Pausado' | 'Habilitado' | 'Bloqueado' | undefined,
+): EstadoSubflujo {
+  if (!aplica) return 'no_aplica';
+  if (estado === 'Finalizado') return 'finalizado';
+  if (estado === 'En Proceso') return 'en_proceso';
+  if (estado === 'Pausado') return 'pausado';
+  return 'pendiente';
+}
 
 export function mapearSectorFlujo(row: typeof sectores.$inferSelect): SectorFlujo {
   return {
@@ -51,6 +73,7 @@ export function mapearSectorAPI(
     orden_flujo: row.ordenFlujo,
     operarios_sugeridos: row.operariosSugeridos ?? null,
     activo: row.activo,
+    umbral_alerta_minutos: row.umbralAlertaMinutos,
     etapas_abiertas: ots.length,
     ordenes_activas: ots,
   };
@@ -161,8 +184,45 @@ const abiertosMap = new Map<number, 'En Proceso' | 'Pausado'>();    let registro
     };
 
     const hoja = evaluarHojaDeRuta(contexto, sectoresFlujo, finalizadosIds, abiertosMap);
-    const requeridos = hoja.map((h) => h.sector.id);
-    const completados = hoja.filter((h) => h.estado === 'Finalizado').map((h) => h.sector.id);
+
+    // El avance principal cuenta sólo la ruta troncal y una vez por sector.
+    // Los subflujos especiales son paralelos y se reportan aparte en `subflujos`,
+    // por lo que no deben inflar `sectores_requeridos`.
+    const hojaTroncal = hoja.filter((h) => !h.esParalelo);
+    const requeridos = Array.from(new Set(hojaTroncal.map((h) => h.sector.id)));
+    const completados = Array.from(
+      new Set(hojaTroncal.filter((h) => h.estado === 'Finalizado').map((h) => h.sector.id)),
+    );
+    const progresoTroncal = {
+      sectores_requeridos: requeridos.length,
+      sectores_finalizados: completados.length,
+      porcentaje:
+        requeridos.length > 0
+          ? Math.round((completados.length / requeridos.length) * 100)
+          : 0,
+    };
+
+    const requisitosEspeciales: Array<{ clave: ClaveEspecial; nombre: string; aplica: boolean }> = [
+      { clave: 'vidrio', nombre: 'Vidrio', aplica: ot.requiereVidrio },
+      { clave: 'lustre', nombre: 'Lustre', aplica: ot.requiereLustre },
+      { clave: 'herreria', nombre: 'Herrería', aplica: ot.requiereHerreria },
+      { clave: 'especiales', nombre: 'Especiales', aplica: ot.requiereEspeciales },
+    ];
+    const subflujos: SubflujoOT[] = requisitosEspeciales.map(({ clave, nombre, aplica }) => {
+      const item = hoja.find((h) => h.esParalelo && h.sector.claveEspecial === clave);
+      const estado = estadoSubflujo(aplica, item?.estado);
+      return {
+        clave,
+        nombre,
+        nombre_corto: item?.sector.nombreCorto ?? nombre,
+        sector_id: item?.sector.id ?? null,
+        aplica,
+        estado,
+        estado_label: ETIQUETA_ESTADO_SUBFLUJO[estado],
+        motivo_bloqueo:
+          item && item.motivosBloqueo.length > 0 ? item.motivosBloqueo.join(' · ') : null,
+      };
+    });
     const bloqueados: Record<string, string> = {};
     for (const item of hoja) {
       if (item.estado === 'Bloqueado' && item.motivosBloqueo.length > 0) {
@@ -225,6 +285,8 @@ const abiertosMap = new Map<number, 'En Proceso' | 'Pausado'>();    let registro
         porcentaje,
         finalizados_ids: completados,
       },
+      progreso_troncal: progresoTroncal,
+      subflujos,
       minutos_acumulados: minutosAcumulados,
       etapa_activa: registroActivo
         ? mapearRegistroAPI(registroActivo, {
@@ -257,6 +319,9 @@ const abiertosMap = new Map<number, 'En Proceso' | 'Pausado'>();    let registro
         porcentaje_consumo: reqTotal > 0 ? Math.round((consTotal / reqTotal) * 100) : 0,
       },
       alertas_abiertas: alertasAbiertas.filter((a) => a.otId === ot.id).length,
+      herrajes_pendientes_panol: herrajesMap.get(ot.id) ?? 0,
+      bultos_totales: bultos.totales,
+      bultos_cargados: bultos.cargados,
       ...(filtroOtId
         ? {
             registros: regsOt.map((r) => {

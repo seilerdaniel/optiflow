@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Operario, OrdenTrabajo } from '@/types/optiflow';
 import {
     ModalConfigSectoresEtapas,
@@ -8,6 +8,30 @@ import {
     type SectorConEtapasItem,
 } from './ModalConfigSectoresEtapas';
 import { ModalNuevaPieza, type PiezaSeguimientoItem } from './ModalNuevaPieza';
+import { ModalHistorialPieza } from './ModalHistorialPieza';
+import { EspecialesTab } from './EspecialesTab';
+import { SUBPROCESOS, esSectorCritico, esSubprocesoCritico } from '@/lib/seguimiento/estados';
+import { ErrorAutorizacion, fetchJson } from '@/lib/seguimiento/cliente';
+
+function describirError(error: unknown): string {
+    if (error instanceof ErrorAutorizacion) {
+        return error.status === 401
+            ? 'Tu sesión venció. Volvé a iniciar sesión para continuar.'
+            : 'Tu rol no tiene permisos para gestionar el seguimiento de piezas.';
+    }
+    return error instanceof Error ? error.message : 'No se pudo completar la operación.';
+}
+
+/** Días calendario hasta una fecha YYYY-MM-DD (negativo = vencida). */
+function diasHasta(fecha: string | null): number | null {
+    if (!fecha) return null;
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(fecha);
+    if (!match) return null;
+    const objetivo = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    const hoy = new Date();
+    const base = Date.UTC(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
+    return Math.round((objetivo - base) / 86_400_000);
+}
 
 interface Props {
     piezasIniciales: PiezaSeguimientoItem[];
@@ -17,7 +41,7 @@ interface Props {
     ordenesIniciales: OrdenTrabajo[];
 }
 
-type VistaActiva = 'tabla' | 'kanban' | 'ordenes';
+type VistaActiva = 'tabla' | 'kanban' | 'ordenes' | 'especiales';
 
 export function SeguimientoWorkspace({
     piezasIniciales,
@@ -36,34 +60,38 @@ export function SeguimientoWorkspace({
     const [busqueda, setBusqueda] = useState('');
     const [filtroSector, setFiltroSector] = useState('');
     const [filtroEncargado, setFiltroEncargado] = useState('');
+    const [filtroSubproceso, setFiltroSubproceso] = useState('');
     const [filtroCorte, setFiltroCorte] = useState<'todos' | 'enviada' | 'pendiente'>('todos');
 
     const [modalPiezaAbierto, setModalPiezaAbierto] = useState(false);
     const [piezaEditando, setPiezaEditando] = useState<PiezaSeguimientoItem | null>(null);
+    const [piezaHistorialId, setPiezaHistorialId] = useState<number | null>(null);
     const [configAbierta, setConfigAbierta] = useState(false);
+    const [errorGlobal, setErrorGlobal] = useState<string | null>(null);
+
+    // Permite llegar directo a la pestaña Especiales desde el Centro de Encargados.
+    useEffect(() => {
+        const tab = new URLSearchParams(window.location.search).get('tab');
+        if (tab === 'especiales' || tab === 'ordenes' || tab === 'kanban' || tab === 'tabla') {
+            setVista(tab);
+        }
+    }, []);
 
     const refrescarTodo = useCallback(async () => {
-        const [resPiezas, resSec, resMod, resOpe] = await Promise.all([
-            fetch('/api/seguimiento-piezas', { cache: 'no-store' }),
-            fetch('/api/sectores-config', { cache: 'no-store' }),
-            fetch('/api/modulos-produccion', { cache: 'no-store' }),
-            fetch('/api/operarios', { cache: 'no-store' }),
-        ]);
-        if (resPiezas.ok) {
-            const d = await resPiezas.json();
-            setPiezas(d.piezas ?? []);
-        }
-        if (resSec.ok) {
-            const d = await resSec.json();
-            setSectores(d.sectores ?? []);
-        }
-        if (resMod.ok) {
-            const d = await resMod.json();
-            setModulos(d.modulos ?? []);
-        }
-        if (resOpe.ok) {
-            const d = await resOpe.json();
-            setOperarios(d.operarios ?? []);
+        try {
+            const [piezasData, secData, modData, opeData] = await Promise.all([
+                fetchJson<{ piezas?: PiezaSeguimientoItem[] }>('/api/seguimiento-piezas'),
+                fetchJson<{ sectores?: SectorConEtapasItem[] }>('/api/sectores-config'),
+                fetchJson<{ modulos?: ModuloItem[] }>('/api/modulos-produccion'),
+                fetchJson<{ operarios?: Operario[] }>('/api/operarios'),
+            ]);
+            setPiezas(piezasData.piezas ?? []);
+            setSectores(secData.sectores ?? []);
+            setModulos(modData.modulos ?? []);
+            setOperarios(opeData.operarios ?? []);
+            setErrorGlobal(null);
+        } catch (error) {
+            setErrorGlobal(describirError(error));
         }
     }, []);
 
@@ -71,6 +99,7 @@ export function SeguimientoWorkspace({
         return piezas.filter((p) => {
             if (filtroSector && String(p.sectorActualId ?? '') !== filtroSector) return false;
             if (filtroEncargado && String(p.encargadoSeguimientoId ?? '') !== filtroEncargado) return false;
+            if (filtroSubproceso && (p.subproceso ?? 'Troncal') !== filtroSubproceso) return false;
             if (filtroCorte === 'enviada' && !p.ordenCorteEnviada) return false;
             if (filtroCorte === 'pendiente' && p.ordenCorteEnviada) return false;
             if (busqueda.trim()) {
@@ -80,7 +109,7 @@ export function SeguimientoWorkspace({
             }
             return true;
         });
-    }, [piezas, filtroSector, filtroEncargado, filtroCorte, busqueda]);
+    }, [piezas, filtroSector, filtroEncargado, filtroSubproceso, filtroCorte, busqueda]);
 
     // Agrupación por N° de OT para medir completitud del mueble/orden
     const gruposPorOt = useMemo(() => {
@@ -93,6 +122,9 @@ export function SeguimientoWorkspace({
                 piezas: PiezaSeguimientoItem[];
                 listas: number;
                 pendientesCorte: number;
+                criticas: number;
+                vencidas: number;
+                proximas: number;
                 porcentaje: number;
             }
         >();
@@ -106,11 +138,24 @@ export function SeguimientoWorkspace({
                 piezas: [],
                 listas: 0,
                 pendientesCorte: 0,
+                criticas: 0,
+                vencidas: 0,
+                proximas: 0,
                 porcentaje: 0,
             };
             curr.piezas.push(p);
             if (p.estadoCompletitud === 'Listo') curr.listas += 1;
             if (!p.ordenCorteEnviada) curr.pendientesCorte += 1;
+            if (esSectorCritico(p.nombre_sector) || esSubprocesoCritico(p.subproceso)) {
+                curr.criticas += 1;
+            }
+
+            const dias = diasHasta(p.fechaEntrega);
+            if (dias !== null) {
+                if (dias < 0) curr.vencidas += 1;
+                else if (dias <= 3) curr.proximas += 1;
+            }
+
             curr.porcentaje = Math.round((curr.listas / curr.piezas.length) * 100);
             if (p.fechaEntrega && (!curr.fechaEntrega || p.fechaEntrega < curr.fechaEntrega)) {
                 curr.fechaEntrega = p.fechaEntrega;
@@ -122,17 +167,32 @@ export function SeguimientoWorkspace({
     }, [piezasFiltradas]);
 
     async function patchRapido(piezaId: number, body: Record<string, unknown>) {
-        const res = await fetch(`/api/seguimiento-piezas/${piezaId}`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
-        });
-        if (res.ok) await refrescarTodo();
+        try {
+            await fetchJson(`/api/seguimiento-piezas/${piezaId}`, {
+                method: 'PATCH',
+                body: JSON.stringify(body),
+            });
+            await refrescarTodo();
+            setErrorGlobal(null);
+        } catch (error) {
+            setErrorGlobal(describirError(error));
+        }
     }
 
     async function borrarPieza(pieza: PiezaSeguimientoItem) {
-        const res = await fetch(`/api/seguimiento-piezas/${pieza.id}`, { method: 'DELETE' });
-        if (res.ok) await refrescarTodo();
+        const confirmado = window.confirm(
+            `¿Archivar la pieza "${pieza.tipoPieza}" de la OT ${pieza.numeroOt}?\n\n` +
+                'La pieza deja de mostrarse en la lista, pero se conserva todo su historial de trazabilidad.',
+        );
+        if (!confirmado) return;
+
+        try {
+            await fetchJson(`/api/seguimiento-piezas/${pieza.id}`, { method: 'DELETE' });
+            await refrescarTodo();
+            setErrorGlobal(null);
+        } catch (error) {
+            setErrorGlobal(describirError(error));
+        }
     }
 
     const totalPendientesCorte = piezas.filter((p) => !p.ordenCorteEnviada).length;
@@ -141,6 +201,30 @@ export function SeguimientoWorkspace({
 
     return (
         <div className="space-y-6">
+            {errorGlobal ? (
+                <div
+                    role="alert"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-500/40 bg-rose-950/50 px-4 py-3 text-sm text-rose-100"
+                >
+                    <span>{errorGlobal}</span>
+                    <div className="flex gap-2">
+                        <a
+                            href="/login?siguiente=/admin/seguimiento-piezas"
+                            className="rounded-lg border border-rose-300/30 px-3 py-1.5 text-xs font-medium hover:bg-rose-300/10"
+                        >
+                            Iniciar sesión
+                        </a>
+                        <button
+                            type="button"
+                            onClick={() => setErrorGlobal(null)}
+                            className="rounded-lg border border-rose-300/30 px-3 py-1.5 text-xs font-medium hover:bg-rose-300/10"
+                        >
+                            Cerrar
+                        </button>
+                    </div>
+                </div>
+            ) : null}
+
             {/* Encabezado y acciones principales */}
             <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
@@ -153,6 +237,12 @@ export function SeguimientoWorkspace({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5">
+                    <a
+                        href="/admin/centro-encargado"
+                        className="rounded-xl border border-zinc-700 bg-zinc-900 px-3.5 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
+                    >
+                        Centro de Encargados
+                    </a>
                     <button
                         type="button"
                         onClick={() => setConfigAbierta(true)}
@@ -230,6 +320,18 @@ export function SeguimientoWorkspace({
                         ))}
                     </select>
                     <select
+                        value={filtroSubproceso}
+                        onChange={(e) => setFiltroSubproceso(e.target.value)}
+                        className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100"
+                    >
+                        <option value="">Todos los subprocesos</option>
+                        {SUBPROCESOS.map((sub) => (
+                            <option key={sub} value={sub}>
+                                {sub}
+                            </option>
+                        ))}
+                    </select>
+                    <select
                         value={filtroCorte}
                         onChange={(e) => setFiltroCorte(e.target.value as typeof filtroCorte)}
                         className="rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100"
@@ -246,6 +348,7 @@ export function SeguimientoWorkspace({
                             { id: 'tabla', label: 'Tabla' },
                             { id: 'kanban', label: 'Kanban Sectores' },
                             { id: 'ordenes', label: 'Completitud por OT' },
+                            { id: 'especiales', label: 'Especiales' },
                         ] as const
                     ).map((v) => (
                         <button
@@ -300,11 +403,24 @@ export function SeguimientoWorkspace({
                                                 <div className="text-zinc-400">
                                                     {[p.medidas, p.color].filter(Boolean).join(' · ') || '—'}
                                                 </div>
-                                                {p.nombre_etapa && (
-                                                    <span className="mt-1 inline-block rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-300">
-                                                        Etapa: {p.nombre_etapa}
-                                                    </span>
-                                                )}
+                                                <div className="mt-1 flex flex-wrap items-center gap-1">
+                                                    {p.subproceso ? (
+                                                        <span
+                                                            className={`inline-block rounded px-1.5 py-0.5 text-[10px] ${
+                                                                esSubprocesoCritico(p.subproceso)
+                                                                    ? 'bg-rose-500/15 text-rose-200'
+                                                                    : 'bg-sky-500/15 text-sky-200'
+                                                            }`}
+                                                        >
+                                                            {p.subproceso}
+                                                        </span>
+                                                    ) : null}
+                                                    {p.nombre_etapa && (
+                                                        <span className="inline-block rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-300">
+                                                            Etapa: {p.nombre_etapa}
+                                                        </span>
+                                                    )}
+                                                </div>
                                             </td>
                                             <td className="px-3.5 py-3 font-mono text-zinc-200">{p.cantidad}</td>
                                             <td className="px-3.5 py-3">
@@ -385,6 +501,13 @@ export function SeguimientoWorkspace({
                                                 <div className="inline-flex gap-1.5">
                                                     <button
                                                         type="button"
+                                                        onClick={() => setPiezaHistorialId(p.id)}
+                                                        className="rounded-lg border border-zinc-700 px-2.5 py-1 text-xs text-zinc-200 hover:bg-zinc-800"
+                                                    >
+                                                        Historial
+                                                    </button>
+                                                    <button
+                                                        type="button"
                                                         onClick={() => {
                                                             setPiezaEditando(p);
                                                             setModalPiezaAbierto(true);
@@ -398,7 +521,7 @@ export function SeguimientoWorkspace({
                                                         onClick={() => borrarPieza(p)}
                                                         className="rounded-lg border border-rose-500/30 px-2.5 py-1 text-xs text-rose-300 hover:bg-rose-950/50"
                                                     >
-                                                        Borrar
+                                                        Archivar
                                                     </button>
                                                 </div>
                                             </td>
@@ -441,25 +564,47 @@ export function SeguimientoWorkspace({
                                                 </div>
                                                 <div className="text-xs font-medium text-zinc-100">{p.tipoPieza}</div>
                                                 <div className="text-[11px] text-zinc-400">{p.clienteNombre}</div>
-                                                {p.nombre_etapa && (
-                                                    <div className="inline-block rounded bg-zinc-900 px-2 py-0.5 text-[10px] text-sky-300">
-                                                        {p.nombre_etapa}
-                                                    </div>
-                                                )}
-                                                <div className="flex items-center justify-between border-t border-zinc-800/80 pt-2 text-[11px]">
-                                                    <span className="text-zinc-400">
+                                                <div className="flex flex-wrap items-center gap-1">
+                                                    {p.subproceso ? (
+                                                        <span
+                                                            className={`inline-block rounded px-1.5 py-0.5 text-[10px] ${
+                                                                esSubprocesoCritico(p.subproceso)
+                                                                    ? 'bg-rose-500/15 text-rose-200'
+                                                                    : 'bg-sky-500/15 text-sky-200'
+                                                            }`}
+                                                        >
+                                                            {p.subproceso}
+                                                        </span>
+                                                    ) : null}
+                                                    {p.nombre_etapa && (
+                                                        <span className="inline-block rounded bg-zinc-900 px-2 py-0.5 text-[10px] text-sky-300">
+                                                            {p.nombre_etapa}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <div className="flex items-center justify-between gap-2 border-t border-zinc-800/80 pt-2 text-[11px]">
+                                                    <span className="truncate text-zinc-400">
                                                         {p.encargado_nombre ?? 'Sin encargado'}
                                                     </span>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => {
-                                                            setPiezaEditando(p);
-                                                            setModalPiezaAbierto(true);
-                                                        }}
-                                                        className="text-amber-400 hover:underline"
-                                                    >
-                                                        Mover / Editar
-                                                    </button>
+                                                    <div className="flex shrink-0 gap-2">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setPiezaHistorialId(p.id)}
+                                                            className="text-zinc-300 hover:underline"
+                                                        >
+                                                            Historial
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setPiezaEditando(p);
+                                                                setModalPiezaAbierto(true);
+                                                            }}
+                                                            className="text-amber-400 hover:underline"
+                                                        >
+                                                            Mover / Editar
+                                                        </button>
+                                                    </div>
                                                 </div>
                                             </div>
                                         ))}
@@ -513,14 +658,61 @@ export function SeguimientoWorkspace({
                                     <span>Entrega: {g.fechaEntrega || 'Sin fecha'}</span>
                                 </div>
 
+                                {g.pendientesCorte > 0 || g.criticas > 0 || g.vencidas > 0 || g.proximas > 0 ? (
+                                    <div className="flex flex-wrap gap-1.5 text-[10px]">
+                                        {g.pendientesCorte > 0 ? (
+                                            <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-amber-200">
+                                                {g.pendientesCorte} sin orden de corte
+                                            </span>
+                                        ) : null}
+                                        {g.criticas > 0 ? (
+                                            <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-rose-200">
+                                                {g.criticas} en sector crítico
+                                            </span>
+                                        ) : null}
+                                        {g.vencidas > 0 ? (
+                                            <span className="rounded-full bg-rose-600/25 px-2 py-0.5 text-rose-100">
+                                                {g.vencidas} con entrega vencida
+                                            </span>
+                                        ) : null}
+                                        {g.proximas > 0 ? (
+                                            <span className="rounded-full bg-orange-500/15 px-2 py-0.5 text-orange-200">
+                                                {g.proximas} entrega en ≤ 3 días
+                                            </span>
+                                        ) : null}
+                                    </div>
+                                ) : (
+                                    <p className="rounded-lg bg-emerald-500/5 px-2.5 py-1.5 text-[10px] text-emerald-200">
+                                        Sin alertas de completitud para esta OT.
+                                    </p>
+                                )}
+
                                 <ul className="space-y-1 border-t border-zinc-800/80 pt-2.5 text-xs">
                                     {g.piezas.map((p) => (
                                         <li key={p.id} className="flex items-center justify-between gap-2">
-                                            <span className="truncate text-zinc-200">
+                                            <span className="min-w-0 truncate text-zinc-200">
                                                 {p.cantidad}x {p.tipoPieza}
+                                                {p.subproceso ? (
+                                                    <span className="ml-1 text-[10px] text-sky-300">
+                                                        · {p.subproceso}
+                                                    </span>
+                                                ) : null}
                                             </span>
-                                            <span className="shrink-0 text-[11px] text-zinc-400">
-                                                {p.nombre_corto_sector ?? p.nombre_sector ?? 'Sin sector'}
+                                            <span className="flex shrink-0 items-center gap-1 text-[11px]">
+                                                {!p.ordenCorteEnviada ? (
+                                                    <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-300">
+                                                        Sin corte
+                                                    </span>
+                                                ) : null}
+                                                {esSectorCritico(p.nombre_sector) ||
+                                                esSubprocesoCritico(p.subproceso) ? (
+                                                    <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-rose-200">
+                                                        Crítico
+                                                    </span>
+                                                ) : null}
+                                                <span className="text-zinc-400">
+                                                    {p.nombre_corto_sector ?? p.nombre_sector ?? 'Sin sector'}
+                                                </span>
                                             </span>
                                         </li>
                                     ))}
@@ -530,6 +722,22 @@ export function SeguimientoWorkspace({
                     })}
                 </div>
             )}
+
+            {/* VISTA 4: MÓDULO ESPECIALES */}
+            {vista === 'especiales' && (
+                <EspecialesTab
+                    piezas={piezas.filter((p) => p.subproceso === 'Especiales')}
+                    operarios={operarios}
+                    ordenes={ordenes}
+                    onRefrescar={refrescarTodo}
+                />
+            )}
+
+            <ModalHistorialPieza
+                abierto={piezaHistorialId !== null}
+                piezaId={piezaHistorialId}
+                onCerrar={() => setPiezaHistorialId(null)}
+            />
 
             <ModalNuevaPieza
                 abierto={modalPiezaAbierto}

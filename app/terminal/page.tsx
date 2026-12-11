@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 
 import { obtenerSesionActual } from '@/lib/auth/session';
 import { TerminalFichaje } from '@/components/terminal/TerminalFichaje';
+import { TutorialGuiado } from '@/components/tutorial/TutorialGuiado';
 
 export const metadata: Metadata = { title: 'Terminal de planta' };
 export const dynamic = 'force-dynamic';
@@ -22,5 +23,12 @@ export default async function TerminalPage({ searchParams }: TerminalPageProps) 
   const trimmed = raw?.trim();
   const initialOt = trimmed && /^\d+$/.test(trimmed) ? Number(trimmed) : null;
 
-  return <TerminalFichaje initialOt={initialOt} />;
+  const variante = sesion.rol === 'operario' ? 'terminal' : 'oficina';
+
+  return (
+    <>
+      <TerminalFichaje initialOt={initialOt} />
+      <TutorialGuiado rol={sesion.rol} usuarioId={sesion.id} variante={variante} />
+    </>
+  );
 }

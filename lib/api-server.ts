@@ -21,6 +21,7 @@ import { GET as routeMateriales } from '@/app/api/materiales/catalogo/route';
 import { GET as routeQMS } from '@/app/api/qms/no-conformidades/route';
 import { GET as routeTPM } from '@/app/api/tpm/route';
 import { GET as routeUsuario } from '@/app/api/auth/usuario/route';
+import { GET as routeResumenEncargados } from '@/app/api/encargados/resumen/route';
 import { GET as routeDespiece } from '@/app/api/ot/[id]/despiece/route';
 
 export type ApiResult<T> =
@@ -45,6 +46,7 @@ const RUTAS_GET: Record<string, ManejadorRuta | undefined> = {
   '/api/qms/no-conformidades': routeQMS as unknown as ManejadorRuta,
   '/api/tpm': routeTPM as unknown as ManejadorRuta,
   '/api/auth/usuario': routeUsuario as unknown as ManejadorRuta,
+  '/api/encargados/resumen': routeResumenEncargados as unknown as ManejadorRuta,
 };
 
 const RUTA_DESPECE = /^\/api\/ot\/(\d+)\/despiece$/;

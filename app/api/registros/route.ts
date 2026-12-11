@@ -18,56 +18,94 @@ export async function GET(request: Request) {
   if (!sesion) return NextResponse.json({ error: 'No autenticado.' }, { status: 401 });
 
   const { searchParams } = new URL(request.url);
-  const otId = searchParams.get('ot_id');
-  const limite = Math.min(Number(searchParams.get('limite') ?? 100), 500);
+  const otIdParam = searchParams.get('ot_id');
+  let otId: number | null = null;
 
-  const filas = await db
-    .select({
-      reg: registrosTiempos,
-      numeroOt: ordenesTrabajo.numeroOt,
-      cliente: ordenesTrabajo.cliente,
-      modelo: ordenesTrabajo.modelo,
-      nombreSector: sectores.nombreSector,
-      nombreCorto: sectores.nombreCorto,
-    })
-    .from(registrosTiempos)
-    .innerJoin(ordenesTrabajo, eq(registrosTiempos.otId, ordenesTrabajo.id))
-    .innerJoin(sectores, eq(registrosTiempos.sectorId, sectores.id))
-    .where(otId ? eq(registrosTiempos.otId, Number(otId)) : undefined)
-    .orderBy(desc(registrosTiempos.fechaHoraInicio))
-    .limit(limite);
+  if (otIdParam !== null && otIdParam.trim() !== '') {
+    const parsed = Number(otIdParam);
+    if (!Number.isSafeInteger(parsed) || parsed <= 0) {
+      return NextResponse.json({ error: 'El identificador de OT es inválido.' }, { status: 400 });
+    }
+    otId = parsed;
+  }
 
-  const registros = filas.map(({ reg, numeroOt, cliente, modelo, nombreSector, nombreCorto }) =>
-    mapearRegistroAPI(reg, {
-      numero_ot: numeroOt,
-      cliente,
-      modelo,
-      nombre_sector: nombreSector,
-      nombre_corto: nombreCorto,
-    }),
-  );
+  const limiteParam = Number(searchParams.get('limite') ?? '100');
+  const limite = Number.isFinite(limiteParam)
+    ? Math.min(Math.max(Math.trunc(limiteParam), 1), 500)
+    : 100;
 
-  return NextResponse.json({ total: registros.length, registros });
+  try {
+    const filas = await db
+      .select({
+        reg: registrosTiempos,
+        numeroOt: ordenesTrabajo.numeroOt,
+        cliente: ordenesTrabajo.cliente,
+        modelo: ordenesTrabajo.modelo,
+        nombreSector: sectores.nombreSector,
+        nombreCorto: sectores.nombreCorto,
+      })
+      .from(registrosTiempos)
+      .innerJoin(ordenesTrabajo, eq(registrosTiempos.otId, ordenesTrabajo.id))
+      .innerJoin(sectores, eq(registrosTiempos.sectorId, sectores.id))
+      .where(otId !== null ? eq(registrosTiempos.otId, otId) : undefined)
+      .orderBy(desc(registrosTiempos.fechaHoraInicio))
+      .limit(limite);
+
+    const registros = filas.map(({ reg, numeroOt, cliente, modelo, nombreSector, nombreCorto }) =>
+      mapearRegistroAPI(reg, {
+        numero_ot: numeroOt,
+        cliente,
+        modelo,
+        nombre_sector: nombreSector,
+        nombre_corto: nombreCorto,
+      }),
+    );
+
+    return NextResponse.json({ total: registros.length, registros });
+  } catch (error) {
+    console.error('GET /api/registros', error);
+    return NextResponse.json(
+      { error: 'No se pudieron obtener los registros de tiempos. Intentá nuevamente.' },
+      { status: 500 },
+    );
+  }
 }
 
 export async function POST(request: Request) {
   const sesion = await obtenerSesionActual();
   if (!sesion) return NextResponse.json({ error: 'No autenticado.' }, { status: 401 });
 
-  const body = await request.json();
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!body || typeof body !== 'object') {
+    return NextResponse.json({ error: 'El cuerpo de la solicitud es inválido.' }, { status: 400 });
+  }
+
   const otId = Number(body.ot_id);
   const sectorId = Number(body.sector_id);
   const operarioNombre = String(body.operario_nombre ?? '').trim();
 
-  if (!Number.isFinite(otId) || !Number.isFinite(sectorId) || !operarioNombre) {
+  if (
+    !Number.isSafeInteger(otId) ||
+    otId <= 0 ||
+    !Number.isSafeInteger(sectorId) ||
+    sectorId <= 0 ||
+    !operarioNombre
+  ) {
     return NextResponse.json(
       { error: 'OT, sector y nombre del operario son obligatorios.' },
       { status: 400 },
     );
   }
+  if (operarioNombre.length > 120) {
+    return NextResponse.json(
+      { error: 'El nombre del operario no puede superar los 120 caracteres.' },
+      { status: 400 },
+    );
+  }
 
-  const [[ot], [sector], todosSectores, regsOt, abiertasOperario, herrajesPend, bultosStats, [opRecord]] =
-    await Promise.all([
+  try {
+    const [[ot], [sector], todosSectores, regsOt, abiertasOperario, herrajesPend, bultosStats, [opRecord]] =
+      await Promise.all([
       db.select().from(ordenesTrabajo).where(eq(ordenesTrabajo.id, otId)).limit(1),
       db.select().from(sectores).where(eq(sectores.id, sectorId)).limit(1),
       db.select().from(sectores),
@@ -224,4 +262,11 @@ export async function POST(request: Request) {
     },
     { status: 201 },
   );
+  } catch (error) {
+    console.error('POST /api/registros', error);
+    return NextResponse.json(
+      { error: 'No se pudo iniciar la etapa. Intentá nuevamente.' },
+      { status: 500 },
+    );
+  }
 }

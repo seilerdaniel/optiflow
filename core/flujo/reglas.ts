@@ -34,6 +34,8 @@ export interface EstadoSectorEvaluado {
 
 const SECTOR_CONTROL_CALIDAD = 'Control de Calidad';
 const SECTOR_HERRAJES = 'Colocación de Herrajes';
+/** Último orden del flujo tradicional de planta (Corte → Embalaje). */
+const ORDEN_MAX_FLUJO_TRADICIONAL = 7;
 
 /**
  * Determina si un sector aplica a la línea productiva de la OT (R8).
@@ -46,17 +48,37 @@ export function sectorAplicaALinea(sector: SectorFlujo, linea: 'Placares' | 'Coc
   return sector.lineaArea === linea || sector.lineaArea === 'General';
 }
 
-/** Devuelve los sectores troncales (no especiales) activos ordenados por flujo. */
+/**
+ * Devuelve los sectores troncales (no especiales) activos ordenados por flujo.
+ *
+ * El maestro histórico puede convivir con varias "generaciones" de sectores.
+ * Mientras exista el flujo tradicional (orden 1..7), los bloques de orden 10+
+ * se consideran copias heredadas y no se exigen dos veces. Además se conserva
+ * un solo sector por línea y número de orden, priorizando el de menor id.
+ */
 export function obtenerSectoresTroncales(
   sectores: SectorFlujo[],
   linea: 'Placares' | 'Cocinas'
 ): SectorFlujo[] {
-  return sectores
+  const aplicables = sectores
     .filter((s) => s.activo && !s.claveEspecial && sectorAplicaALinea(s, linea))
     .sort((a, b) => {
       const prioridadLinea = (a.lineaArea === linea ? 0 : 1) - (b.lineaArea === linea ? 0 : 1);
       return prioridadLinea || a.ordenFlujo - b.ordenFlujo || a.id - b.id;
     });
+
+  const usaFlujoTradicional = aplicables.some((s) => s.ordenFlujo <= ORDEN_MAX_FLUJO_TRADICIONAL);
+  const base = usaFlujoTradicional
+    ? aplicables.filter((s) => s.ordenFlujo <= ORDEN_MAX_FLUJO_TRADICIONAL)
+    : aplicables;
+
+  const vistos = new Set<string>();
+  return base.filter((s) => {
+    const clave = `${s.lineaArea}|${s.ordenFlujo}`;
+    if (vistos.has(clave)) return false;
+    vistos.add(clave);
+    return true;
+  });
 }
 
 /** Devuelve los sub-flujos especiales activos requeridos por la OT. */

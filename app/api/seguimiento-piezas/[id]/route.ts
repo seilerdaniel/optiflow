@@ -3,11 +3,26 @@ import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db';
 import {
   etapasSector,
+  modulosProduccion,
   sectores,
   seguimientoPiezas,
   seguimientoPiezasHistorial,
 } from '@/lib/db/schema';
 import { limpiarTexto, parseIdPositivo, requerirGestion } from '@/lib/seguimiento/helpers';
+import { esEstadoCompletitudValido, normalizarSubproceso } from '@/lib/seguimiento/estados';
+import {
+  etapasEspecialesConDefaults,
+  normalizarEstadoEspecial,
+} from '@/lib/seguimiento/especiales';
+import type { LineaArea } from '@/types/optiflow';
+
+const LINEAS_ESPECIALES: readonly LineaArea[] = ['Placares', 'Cocinas', 'Compartido', 'General'];
+
+function estadoCompletitudDesdeEspecial(estado: 'pendiente' | 'en proceso' | 'completado'): string {
+  if (estado === 'completado') return 'Listo';
+  if (estado === 'en proceso') return 'En Ruta';
+  return 'Pendiente';
+}
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requerirGestion();
@@ -53,43 +68,101 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     updates.fechaRegistro = limpiarTexto(body.fecha_registro, 20) ?? actual.fechaRegistro;
   }
   if ('fecha_entrega' in body) {
-    updates.fechaEntrega = limpiarTexto(body.fecha_entrega, 20);
+    const nuevaFecha = limpiarTexto(body.fecha_entrega, 20);
+    if (nuevaFecha !== actual.fechaEntrega) {
+      updates.fechaEntrega = nuevaFecha;
+      cambios.push(`Entrega: ${nuevaFecha ?? 'sin fecha'}`);
+    }
   }
   if ('medidas' in body) updates.medidas = limpiarTexto(body.medidas, 120);
   if ('color' in body) updates.color = limpiarTexto(body.color, 120);
-  if ('notas' in body) updates.notas = limpiarTexto(body.notas, 2000);
+  if ('notas' in body) {
+    const nuevasNotas = limpiarTexto(body.notas, 2000);
+    if (nuevasNotas !== actual.notas) {
+      updates.notas = nuevasNotas;
+      cambios.push('Notas actualizadas');
+    }
+  }
   if ('cantidad' in body) {
     updates.cantidad = Math.max(1, Number(body.cantidad) || actual.cantidad);
   }
   if ('estado_completitud' in body) {
     const est = limpiarTexto(body.estado_completitud, 32);
-    if (est) {
+    if (!est || !esEstadoCompletitudValido(est)) {
+      return NextResponse.json(
+        {
+          error:
+            'Estado de completitud inválido. Valores permitidos: Pendiente, En Ruta, Listo, Reproceso.',
+        },
+        { status: 400 },
+      );
+    }
+    if (est !== actual.estadoCompletitud) {
       updates.estadoCompletitud = est;
-      if (est !== actual.estadoCompletitud) cambios.push(`Estado: ${est}`);
+      cambios.push(`Estado: ${actual.estadoCompletitud} → ${est}`);
+    }
+  }
+  if ('subproceso' in body) {
+    const raw = body.subproceso;
+    const vacio = raw === null || raw === undefined || raw === '';
+    const subproceso = vacio ? null : normalizarSubproceso(raw);
+    if (!vacio && !subproceso) {
+      return NextResponse.json(
+        {
+          error:
+            'Subproceso inválido. Valores permitidos: Troncal, Vidrio, Lustre, Herrería, Especiales, Mecanizado.',
+        },
+        { status: 400 },
+      );
+    }
+    if (subproceso !== actual.subproceso) {
+      updates.subproceso = subproceso;
+      cambios.push(`Subproceso: ${subproceso ?? 'Sin definir'}`);
     }
   }
   if ('modulo_id' in body) {
-    updates.moduloId = body.modulo_id ? parseIdPositivo(String(body.modulo_id)) : null;
+    const nuevoModuloId = body.modulo_id ? parseIdPositivo(String(body.modulo_id)) : null;
+    if (nuevoModuloId !== actual.moduloId) {
+      updates.moduloId = nuevoModuloId;
+      const [mod] = nuevoModuloId
+        ? await db
+            .select({ nombre: modulosProduccion.nombre })
+            .from(modulosProduccion)
+            .where(eq(modulosProduccion.id, nuevoModuloId))
+            .limit(1)
+        : [];
+      cambios.push(`Módulo: ${mod?.nombre ?? 'Sin módulo'}`);
+    }
   }
   if ('encargado_corte_id' in body) {
-    updates.encargadoCorteId = body.encargado_corte_id
+    const nuevoCorteId = body.encargado_corte_id
       ? parseIdPositivo(String(body.encargado_corte_id))
       : null;
+    if (nuevoCorteId !== actual.encargadoCorteId) {
+      updates.encargadoCorteId = nuevoCorteId;
+      cambios.push('Encargado de corte actualizado');
+    }
   }
   if ('encargado_seguimiento_id' in body) {
-    updates.encargadoSeguimientoId = body.encargado_seguimiento_id
+    const nuevoEncargadoId = body.encargado_seguimiento_id
       ? parseIdPositivo(String(body.encargado_seguimiento_id))
       : null;
-    cambios.push('Encargado actualizado');
+    if (nuevoEncargadoId !== actual.encargadoSeguimientoId) {
+      updates.encargadoSeguimientoId = nuevoEncargadoId;
+      cambios.push('Encargado de seguimiento actualizado');
+    }
   }
   if ('orden_corte_enviada' in body) {
     const enviada = Boolean(body.orden_corte_enviada);
-    updates.ordenCorteEnviada = enviada;
-    if (enviada && !actual.ordenCorteEnviada) {
-      updates.fechaOrdenCorte = new Date();
-      cambios.push('Orden enviada a Encargado de Corte');
-    } else if (!enviada) {
-      updates.fechaOrdenCorte = null;
+    if (enviada !== actual.ordenCorteEnviada) {
+      updates.ordenCorteEnviada = enviada;
+      if (enviada) {
+        updates.fechaOrdenCorte = new Date();
+        cambios.push('Orden enviada a Encargado de Corte');
+      } else {
+        updates.fechaOrdenCorte = null;
+        cambios.push('Orden de corte retirada');
+      }
     }
   }
 
@@ -126,6 +199,56 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     }
   }
 
+  // --- Módulo Especiales (campos editables en cualquier momento) ---
+  if ('linea_area' in body) {
+    const linea = body.linea_area === null || body.linea_area === '' ? null : (String(body.linea_area) as LineaArea);
+    if (linea && !LINEAS_ESPECIALES.includes(linea)) {
+      return NextResponse.json({ error: 'Línea inválida.' }, { status: 400 });
+    }
+    updates.lineaArea = linea;
+  }
+  if ('ot_cliente' in body) updates.otCliente = limpiarTexto(body.ot_cliente, 60);
+  if ('detalles' in body) updates.detalles = limpiarTexto(body.detalles, 4000);
+  if ('especificaciones' in body) updates.especificaciones = limpiarTexto(body.especificaciones, 4000);
+  if ('operario_responsable_id' in body) {
+    const nuevoResp = body.operario_responsable_id
+      ? parseIdPositivo(String(body.operario_responsable_id))
+      : null;
+    if (nuevoResp !== actual.operarioResponsableId) {
+      updates.operarioResponsableId = nuevoResp;
+      cambios.push('Operario responsable actualizado');
+    }
+  }
+  if ('estado_especial' in body) {
+    const estado = normalizarEstadoEspecial(body.estado_especial);
+    if (!estado) {
+      return NextResponse.json(
+        { error: 'Estado inválido. Valores permitidos: pendiente, en proceso, completado.' },
+        { status: 400 },
+      );
+    }
+    if (estado !== actual.estadoEspecial) {
+      updates.estadoEspecial = estado;
+      updates.estadoCompletitud = estadoCompletitudDesdeEspecial(estado);
+      cambios.push(`Estado Especiales: ${actual.estadoEspecial} → ${estado}`);
+    }
+  }
+  if ('fecha_real' in body) {
+    const nuevaFecha = limpiarTexto(body.fecha_real, 20);
+    if (nuevaFecha !== actual.fechaReal) {
+      updates.fechaReal = nuevaFecha;
+      cambios.push(`Fecha real: ${nuevaFecha ?? 'sin fecha'}`);
+    }
+  }
+  // Al completar sin fecha real explícita, se registra el día de hoy.
+  if (updates.estadoEspecial === 'completado' && !updates.fechaReal && !actual.fechaReal) {
+    updates.fechaReal = new Date().toISOString().slice(0, 10);
+  }
+  if ('etapas_especiales' in body) {
+    updates.etapasEspeciales = etapasEspecialesConDefaults(body.etapas_especiales);
+    cambios.push('Etapas de máquinas actualizadas');
+  }
+
   const [editada] = await db
     .update(seguimientoPiezas)
     .set(updates)
@@ -138,6 +261,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       sectorAnteriorId: actual.sectorActualId,
       sectorNuevoId: nuevoSectorId,
       etapaNombre: nombreEtapaHist,
+      tipoEvento: 'actualizacion',
       detalleCambio: cambios.join(' · '),
       usuarioNombre: auth.sesion.nombre,
     });
@@ -148,17 +272,43 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
 export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requerirGestion();
-  if (auth.error) return auth.error;
+  if (auth.error || !auth.sesion) return auth.error!;
 
   const { id } = await params;
   const piezaId = parseIdPositivo(id);
   if (!piezaId) return NextResponse.json({ error: 'ID inválido.' }, { status: 400 });
 
-  const [borrada] = await db
-    .delete(seguimientoPiezas)
+  const [actual] = await db
+    .select()
+    .from(seguimientoPiezas)
     .where(eq(seguimientoPiezas.id, piezaId))
-    .returning({ id: seguimientoPiezas.id });
+    .limit(1);
+  if (!actual) return NextResponse.json({ error: 'Pieza no encontrada.' }, { status: 404 });
 
-  if (!borrada) return NextResponse.json({ error: 'Pieza no encontrada.' }, { status: 404 });
-  return NextResponse.json({ ok: true, id: borrada.id });
+  // Borrado lógico: conserva la trazabilidad y el historial. Si ya estaba
+  // archivada, la operación es idempotente.
+  if (actual.archivadoEn) {
+    return NextResponse.json({ ok: true, id: piezaId, archivada: true });
+  }
+
+  await db
+    .update(seguimientoPiezas)
+    .set({
+      archivadoEn: new Date(),
+      archivadoPorUsuarioId: auth.sesion.id,
+      actualizadoEn: new Date(),
+    })
+    .where(eq(seguimientoPiezas.id, piezaId));
+
+  await db.insert(seguimientoPiezasHistorial).values({
+    piezaId,
+    sectorAnteriorId: actual.sectorActualId,
+    sectorNuevoId: actual.sectorActualId,
+    etapaNombre: null,
+    tipoEvento: 'archivado',
+    detalleCambio: 'Pieza archivada (baja lógica, historial conservado)',
+    usuarioNombre: auth.sesion.nombre,
+  });
+
+  return NextResponse.json({ ok: true, id: piezaId, archivada: true });
 }

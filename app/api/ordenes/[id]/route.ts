@@ -12,12 +12,22 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 
   const { id } = await params;
   const otId = Number(id);
-  if (!Number.isFinite(otId)) return NextResponse.json({ error: 'ID inválido.' }, { status: 400 });
+  if (!Number.isSafeInteger(otId) || otId <= 0) {
+    return NextResponse.json({ error: 'ID inválido.' }, { status: 400 });
+  }
 
-  const [orden] = await obtenerOrdenesEnriquecidas(otId);
-  if (!orden) return NextResponse.json({ error: 'OT no encontrada.' }, { status: 404 });
+  try {
+    const [orden] = await obtenerOrdenesEnriquecidas(otId);
+    if (!orden) return NextResponse.json({ error: 'OT no encontrada.' }, { status: 404 });
 
-  return NextResponse.json({ orden });
+    return NextResponse.json({ orden });
+  } catch (error) {
+    console.error('GET /api/ordenes/[id]', error);
+    return NextResponse.json(
+      { error: 'No se pudo obtener la orden de trabajo. Intentá nuevamente.' },
+      { status: 500 },
+    );
+  }
 }
 
 /**
@@ -125,6 +135,28 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
   }
 
   const { id } = await params;
-  await db.delete(ordenesTrabajo).where(eq(ordenesTrabajo.id, Number(id)));
-  return NextResponse.json({ ok: true });
+  const otId = Number(id);
+  if (!Number.isSafeInteger(otId) || otId <= 0) {
+    return NextResponse.json({ error: 'ID inválido.' }, { status: 400 });
+  }
+
+  try {
+    const [existente] = await db
+      .select({ id: ordenesTrabajo.id })
+      .from(ordenesTrabajo)
+      .where(eq(ordenesTrabajo.id, otId))
+      .limit(1);
+    if (!existente) {
+      return NextResponse.json({ error: 'OT no encontrada.' }, { status: 404 });
+    }
+
+    await db.delete(ordenesTrabajo).where(eq(ordenesTrabajo.id, otId));
+    return NextResponse.json({ ok: true, id: otId });
+  } catch (error) {
+    console.error('DELETE /api/ordenes/[id]', error);
+    return NextResponse.json(
+      { error: 'No se pudo eliminar la orden de trabajo. Intentá nuevamente.' },
+      { status: 500 },
+    );
+  }
 }

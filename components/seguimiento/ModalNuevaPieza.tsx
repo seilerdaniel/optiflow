@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from 'react';
 import type { Operario, OrdenTrabajo } from '@/types/optiflow';
+import { SUBPROCESOS } from '@/lib/seguimiento/estados';
+import { fetchJson } from '@/lib/seguimiento/cliente';
 import type { ModuloItem, SectorConEtapasItem } from './ModalConfigSectoresEtapas';
 
 export interface PiezaSeguimientoItem {
@@ -10,6 +12,7 @@ export interface PiezaSeguimientoItem {
   numeroOt: string;
   clienteNombre: string;
   moduloId: number | null;
+  subproceso: string | null;
   fechaRegistro: string;
   fechaEntrega: string | null;
   tipoPieza: string;
@@ -31,6 +34,16 @@ export interface PiezaSeguimientoItem {
   encargado_nombre: string | null;
   encargado_corte_nombre: string | null;
   modulo_nombre: string | null;
+  /* --- Módulo Especiales --- */
+  lineaArea?: string | null;
+  otCliente?: string | null;
+  detalles?: string | null;
+  especificaciones?: string | null;
+  operarioResponsableId?: number | null;
+  operario_responsable_nombre?: string | null;
+  estadoEspecial?: string;
+  fechaReal?: string | null;
+  etapasEspeciales?: Record<string, { hecho: boolean; fecha: string | null }> | null;
 }
 
 interface Props {
@@ -73,6 +86,7 @@ export function ModalNuevaPieza({
   const [clienteNombre, setClienteNombre] = useState('');
   const [numeroOt, setNumeroOt] = useState('');
   const [moduloId, setModuloId] = useState<string>('');
+  const [subproceso, setSubproceso] = useState<string>('Troncal');
   const [fechaRegistro, setFechaRegistro] = useState(hoyIso());
   const [fechaEntrega, setFechaEntrega] = useState('');
   const [tipoPieza, setTipoPieza] = useState('');
@@ -96,6 +110,7 @@ export function ModalNuevaPieza({
       setClienteNombre(piezaInicial.clienteNombre);
       setNumeroOt(piezaInicial.numeroOt);
       setModuloId(piezaInicial.moduloId ? String(piezaInicial.moduloId) : '');
+      setSubproceso(piezaInicial.subproceso ?? 'Troncal');
       setFechaRegistro(piezaInicial.fechaRegistro || hoyIso());
       setFechaEntrega(piezaInicial.fechaEntrega ?? '');
       setTipoPieza(piezaInicial.tipoPieza);
@@ -115,6 +130,7 @@ export function ModalNuevaPieza({
       setClienteNombre('');
       setNumeroOt('');
       setModuloId('');
+      setSubproceso('Troncal');
       setFechaRegistro(hoyIso());
       setFechaEntrega('');
       setTipoPieza('');
@@ -168,6 +184,7 @@ export function ModalNuevaPieza({
       cliente_nombre: clienteNombre.trim(),
       numero_ot: numeroOt.trim(),
       modulo_id: moduloId ? Number(moduloId) : null,
+      subproceso,
       fecha_registro: fechaRegistro,
       fecha_entrega: fechaEntrega || null,
       tipo_pieza: tipoPieza.trim(),
@@ -188,13 +205,10 @@ export function ModalNuevaPieza({
         ? `/api/seguimiento-piezas/${piezaInicial.id}`
         : '/api/seguimiento-piezas';
       const method = piezaInicial ? 'PATCH' : 'POST';
-      const res = await fetch(url, {
+      await fetchJson(url, {
         method,
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'No se pudo guardar la pieza.');
       await onGuardado();
       onCerrar();
     } catch (err) {
@@ -353,6 +367,23 @@ export function ModalNuevaPieza({
                   </option>
                 ))}
               </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-zinc-300">Subproceso</label>
+              <select
+                value={subproceso}
+                onChange={(e) => setSubproceso(e.target.value)}
+                className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100"
+              >
+                {SUBPROCESOS.map((sub) => (
+                  <option key={sub} value={sub}>
+                    {sub === 'Troncal' ? 'Troncal (flujo principal)' : sub}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1 text-[11px] text-zinc-500">
+                Permite separar piezas que van a Vidrio, Lustre, Herrería, Especiales o Mecanizado.
+              </p>
             </div>
           </div>
 

@@ -27,6 +27,7 @@ export function OrdenesClient({ ordenesIniciales, hayFiltros }: OrdenesClientPro
   const [ordenes, setOrdenes] = useState<OrdenTrabajo[]>(ordenesIniciales);
   const [editando, setEditando] = useState<OrdenTrabajo | null>(null);
   const [guardando, setGuardando] = useState(false);
+  const [otAEliminar, setOtAEliminar] = useState<OrdenTrabajo | null>(null);
   const [eliminandoId, setEliminandoId] = useState<number | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -44,6 +45,20 @@ export function OrdenesClient({ ordenesIniciales, hayFiltros }: OrdenesClientPro
   React.useEffect(() => {
     setOrdenes(ordenesIniciales);
   }, [ordenesIniciales]);
+
+  React.useEffect(() => {
+    if (!otAEliminar) return;
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape' && eliminandoId === null) {
+        setOtAEliminar(null);
+        setErrorMsg(null);
+      }
+    }
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [otAEliminar, eliminandoId]);
 
   function abrirEdicion(ot: OrdenTrabajo) {
     setErrorMsg(null);
@@ -107,21 +122,30 @@ export function OrdenesClient({ ordenesIniciales, hayFiltros }: OrdenesClientPro
     }
   }
 
-  async function handleEliminar(ot: OrdenTrabajo) {
-    const ok = window.confirm(
-      `¿Eliminar la orden ${ot.numero_ot} (${ot.cliente})? Esta acción quitará la OT y sus datos asociados.`,
-    );
-    if (!ok) return;
+  function abrirEliminacion(ot: OrdenTrabajo) {
+    setErrorMsg(null);
+    setOtAEliminar(ot);
+  }
 
-    setEliminandoId(ot.id);
+  function cerrarEliminacion() {
+    if (eliminandoId !== null) return;
+    setOtAEliminar(null);
+    setErrorMsg(null);
+  }
+
+  async function confirmarEliminacion() {
+    if (!otAEliminar) return;
+
+    setEliminandoId(otAEliminar.id);
     setErrorMsg(null);
     try {
-      const res = await fetch(`/api/ordenes/${ot.id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/ordenes/${otAEliminar.id}`, { method: 'DELETE' });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data.error || 'No se pudo eliminar la orden de trabajo.');
       }
-      setOrdenes((prev) => prev.filter((item) => item.id !== ot.id));
+      setOrdenes((prev) => prev.filter((item) => item.id !== otAEliminar.id));
+      setOtAEliminar(null);
       router.refresh();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Error al eliminar la orden.');
@@ -132,7 +156,7 @@ export function OrdenesClient({ ordenesIniciales, hayFiltros }: OrdenesClientPro
 
   return (
     <>
-      {errorMsg && !editando ? (
+      {errorMsg && !editando && !otAEliminar ? (
         <div
           role="alert"
           className="mt-4 rounded-xl border border-rose-500/40 bg-rose-950/50 px-4 py-3 text-sm text-rose-200"
@@ -161,7 +185,11 @@ export function OrdenesClient({ ordenesIniciales, hayFiltros }: OrdenesClientPro
                 <Link className="btn btn-ghost" href="/admin/ordenes">
                   Limpiar filtros
                 </Link>
-              ) : null
+              ) : (
+                <Link className="btn btn-primary" href="/admin/oficina-tecnica/despiece">
+                  + Nueva OT
+                </Link>
+              )
             }
           />
         ) : (
@@ -262,7 +290,7 @@ export function OrdenesClient({ ordenesIniciales, hayFiltros }: OrdenesClientPro
                           <button
                             type="button"
                             disabled={estaBorrando}
-                            onClick={() => handleEliminar(ot)}
+                            onClick={() => abrirEliminacion(ot)}
                             className="rounded-lg border border-rose-500/35 bg-rose-950/30 px-2.5 py-1 text-xs font-medium text-rose-200 transition hover:bg-rose-900/50 disabled:opacity-50"
                           >
                             {estaBorrando ? 'Eliminando...' : 'Eliminar'}
@@ -420,6 +448,60 @@ export function OrdenesClient({ ordenesIniciales, hayFiltros }: OrdenesClientPro
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      ) : null}
+
+      {otAEliminar ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="modal-eliminar-ot-titulo"
+          aria-describedby="modal-eliminar-ot-descripcion"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-950 p-6 text-slate-100 shadow-2xl">
+            <h2 id="modal-eliminar-ot-titulo" className="text-lg font-semibold text-white">
+              Eliminar orden {otAEliminar.numero_ot}
+            </h2>
+            <p id="modal-eliminar-ot-descripcion" className="mt-2 text-sm text-slate-400">
+              Vas a eliminar la OT de <span className="text-slate-200">{otAEliminar.cliente}</span>. Se
+              borrarán también sus etapas y registros de tiempo, despiece, herrajes, materiales y no
+              conformidades asociadas.
+            </p>
+            <p className="mt-2 rounded-lg border border-amber-400/25 bg-amber-400/10 px-3 py-2 text-xs text-amber-200">
+              Las piezas de seguimiento conservan su historial, pero quedan sin OT asociada. Esta
+              acción no se puede deshacer.
+            </p>
+
+            {errorMsg ? (
+              <p
+                role="alert"
+                className="mt-3 rounded-lg border border-rose-500/40 bg-rose-950/50 px-3 py-2 text-xs text-rose-200"
+              >
+                {errorMsg}
+              </p>
+            ) : null}
+
+            <div className="mt-5 flex justify-end gap-2 border-t border-slate-800 pt-4">
+              <button
+                type="button"
+                onClick={cerrarEliminacion}
+                disabled={eliminandoId !== null}
+                className="btn btn-ghost focus-ring"
+                autoFocus
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={confirmarEliminacion}
+                disabled={eliminandoId !== null}
+                className="btn btn-danger focus-ring"
+              >
+                {eliminandoId !== null ? 'Eliminando...' : 'Eliminar definitivamente'}
+              </button>
+            </div>
           </div>
         </div>
       ) : null}

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { redirect } from 'next/navigation';
 
 import { Sidebar } from '@/components/Sidebar';
+import { TutorialGuiado } from '@/components/tutorial/TutorialGuiado';
 import { obtenerSesionActual } from '@/lib/auth/session';
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
@@ -19,6 +20,9 @@ export default async function AdminLayout({ children }: { children: ReactNode })
           OptiFlow · De Otro Tiempo · Fase 1 Next.js
         </footer>
       </div>
+      {sesion.rol !== 'operario' ? (
+        <TutorialGuiado rol={sesion.rol} usuarioId={sesion.id} variante="oficina" />
+      ) : null}
     </div>
   );
 }

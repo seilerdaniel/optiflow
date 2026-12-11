@@ -80,8 +80,12 @@ export function ApiErrorPanel({
 }) {
   const hint =
     status === 0
-      ? 'En desarrollo, `npm run dev` levanta el API en el puerto 3000 y Next.js en el 3001.'
-      : `Estado HTTP: ${status ?? 'desconocido'}. Podés recargar la página o revisar el log del servidor.`;
+      ? 'No se pudo conectar con el servidor. Verificá que OptiFlow esté en ejecución y tu conexión de red.'
+      : status === 401 || status === 403
+        ? 'La sesión no tiene permisos para esta sección. Volvé a iniciar sesión o pedí acceso a un administrador.'
+        : status !== null && status >= 500
+          ? 'El servidor devolvió un error interno. Recargá la página; si persiste, revisá el log del servidor.'
+          : `Estado HTTP: ${status ?? 'desconocido'}. Podés recargar la página o revisar el log del servidor.`;
 
   return (
     <EmptyState

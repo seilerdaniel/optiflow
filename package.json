@@ -11,6 +11,9 @@
     "db:push": "drizzle-kit push",
     "db:generate": "drizzle-kit generate",
     "db:seed": "tsx lib/db/seed.ts",
+    "crear-encargado": "tsx scripts/crear-encargado.ts",
+    "seed:especiales": "tsx scripts/seed-especiales.ts",
+    "migrar:especiales": "tsx scripts/aplicar-migracion-especiales.ts",
     "db:studio": "drizzle-kit studio"
   },
   "engines": {

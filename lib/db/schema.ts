@@ -13,6 +13,7 @@ import {
   timestamp,
   index,
   date,
+  jsonb,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import { sql, relations } from 'drizzle-orm';
@@ -126,6 +127,8 @@ export const operarios = pgTable('operarios', {
   nombre: varchar('nombre', { length: 120 }).notNull(),
   nombreNorm: varchar('nombre_norm', { length: 120 }).notNull().unique(),
   sectorHabitualId: bigint('sector_habitual_id', { mode: 'number' }),
+  // Marca al operario como encargado de su sector habitual (ej. Pablo en Especiales).
+  esEncargado: boolean('es_encargado').notNull().default(false),
   activo: boolean('activo').notNull().default(true),
   fechaCreacion: timestamp('fecha_creacion', { withTimezone: true }).notNull().defaultNow(),
 });
@@ -506,6 +509,10 @@ export const seguimientoPiezas = pgTable(
     moduloId: bigint('modulo_id', { mode: 'number' }).references(() => modulosProduccion.id, {
       onDelete: 'set null',
     }),
+    // Subproceso al que pertenece la pieza dentro del flujo de la OT.
+    // Permite distinguir piezas troncales de las que pasan por Vidrio, Lustre,
+    // Herrería, Especiales o Mecanizado aunque compartan módulo y OT.
+    subproceso: varchar('subproceso', { length: 40 }),
     fechaRegistro: date('fecha_registro').notNull(),
     fechaEntrega: date('fecha_entrega'),
     tipoPieza: varchar('tipo_pieza', { length: 120 }).notNull(),
@@ -534,17 +541,40 @@ export const seguimientoPiezas = pgTable(
     estadoCompletitud: varchar('estado_completitud', { length: 32 })
       .notNull()
       .default('Pendiente'), // 'Pendiente' | 'En Ruta' | 'Listo' | 'Reproceso'
+    // --- Módulo Especiales (piezas a medida, etapas no secuenciales) ---
+    lineaArea: lineaAreaEnum('linea_area'),
+    otCliente: varchar('ot_cliente', { length: 60 }),
+    detalles: text('detalles'),
+    especificaciones: text('especificaciones'),
+    operarioResponsableId: bigint('operario_responsable_id', { mode: 'number' }).references(
+      () => operarios.id,
+      { onDelete: 'set null' },
+    ),
+    estadoEspecial: varchar('estado_especial', { length: 20 }).notNull().default('pendiente'),
+    fechaReal: date('fecha_real'),
+    // { [claveEtapa]: { hecho, fecha } } con las máquinas del sector Especiales.
+    etapasEspeciales: jsonb('etapas_especiales').$type<
+      Record<string, { hecho: boolean; fecha: string | null }>
+    >(),
     creadoPorUsuarioId: bigint('creado_por_usuario_id', { mode: 'number' }).references(
       () => usuarios.id,
       { onDelete: 'set null' },
     ),
     creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
     actualizadoEn: timestamp('actualizado_en', { withTimezone: true }).notNull().defaultNow(),
+    // Archivo lógico: reemplaza el borrado físico destructivo de piezas.
+    archivadoEn: timestamp('archivado_en', { withTimezone: true }),
+    archivadoPorUsuarioId: bigint('archivado_por_usuario_id', { mode: 'number' }).references(
+      () => usuarios.id,
+      { onDelete: 'set null' },
+    ),
   },
   (t) => [
     index('idx_seg_piezas_ot').on(t.numeroOt),
     index('idx_seg_piezas_sector').on(t.sectorActualId),
     index('idx_seg_piezas_entrega').on(t.fechaEntrega),
+    index('idx_seg_piezas_archivado').on(t.archivadoEn),
+    index('idx_seg_piezas_especial').on(t.subproceso, t.estadoEspecial),
   ],
 );
 
@@ -565,6 +595,7 @@ export const seguimientoPiezasHistorial = pgTable(
     }),
     etapaNombre: varchar('etapa_nombre', { length: 120 }),
     detalleCambio: text('detalle_cambio').notNull(),
+    tipoEvento: varchar('tipo_evento', { length: 40 }),
     usuarioNombre: varchar('usuario_nombre', { length: 120 }).notNull(),
     creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
   },
