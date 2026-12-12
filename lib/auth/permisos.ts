@@ -14,7 +14,8 @@ export type Capacidad =
   | 'registrar_mantenimiento'
   | 'gestionar_maestros'
   | 'gestionar_seguimiento'
-  | 'configurar_objetivos';
+  | 'configurar_objetivos'
+  | 'configurar_planta';
 
 const CAPACIDADES: Record<RolUsuario, readonly Capacidad[]> = {
   admin: [
@@ -28,6 +29,7 @@ const CAPACIDADES: Record<RolUsuario, readonly Capacidad[]> = {
     'gestionar_maestros',
     'gestionar_seguimiento',
     'configurar_objetivos',
+    'configurar_planta',
   ],
   // El encargado de planta conserva las mismas capacidades operativas que antes.
   encargado: [
@@ -41,6 +43,7 @@ const CAPACIDADES: Record<RolUsuario, readonly Capacidad[]> = {
     'gestionar_maestros',
     'gestionar_seguimiento',
     'configurar_objetivos',
+    'configurar_planta',
   ],
   // Oficina Técnica crea OTs y mantiene el despiece, pero no opera planta.
   oficina_tecnica: ['gestionar_ot', 'editar_despiece'],

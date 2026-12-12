@@ -1,0 +1,89 @@
+import { NextResponse } from 'next/server';
+
+import { tieneCapacidad } from '@/lib/auth/permisos';
+import { obtenerSesionActual } from '@/lib/auth/session';
+import {
+  guardarConfiguracionPlanta,
+  leerConfiguracionPlanta,
+  validarCambiosConfiguracion,
+} from '@/lib/configuracion/planta';
+
+async function manejarGuardado(request: Request) {
+  const sesion = await obtenerSesionActual();
+  if (!sesion) return NextResponse.json({ error: 'No autenticado.' }, { status: 401 });
+
+  if (!tieneCapacidad(sesion.rol, 'configurar_planta')) {
+    return NextResponse.json({ error: 'Sin permisos para configurar la planta.' }, { status: 403 });
+  }
+
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return NextResponse.json({ error: 'El cuerpo de la solicitud es inválido.' }, { status: 400 });
+  }
+
+  const permitePlanta = sesion.rol === 'admin';
+  const validacion = validarCambiosConfiguracion(body, permitePlanta);
+  if (!validacion.ok) {
+    return NextResponse.json({ error: validacion.error }, { status: validacion.status });
+  }
+
+  try {
+    const configuracion = await guardarConfiguracionPlanta(validacion.cambios, sesion.nombre);
+    return NextResponse.json({ configuracion, persistido: true });
+  } catch (error) {
+    console.error('[PUT/PATCH /api/configuracion]', error);
+    if (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      (error as { code?: unknown }).code === '42P01'
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            'La tabla de configuración no existe. Aplicá la migración con "npm run migrar:configuracion".',
+        },
+        { status: 503 },
+      );
+    }
+    return NextResponse.json(
+      { error: 'No se pudo guardar la configuración de planta.' },
+      { status: 500 },
+    );
+  }
+}
+
+export async function GET() {
+  const sesion = await obtenerSesionActual();
+  if (!sesion) return NextResponse.json({ error: 'No autenticado.' }, { status: 401 });
+
+  if (!tieneCapacidad(sesion.rol, 'configurar_planta')) {
+    return NextResponse.json({ error: 'Sin permisos para ver la configuración.' }, { status: 403 });
+  }
+
+  try {
+    const { configuracion, persistido } = await leerConfiguracionPlanta();
+    return NextResponse.json({
+      configuracion,
+      persistido,
+      permisos: {
+        planta: sesion.rol === 'admin',
+        flujo: tieneCapacidad(sesion.rol, 'configurar_planta'),
+      },
+    });
+  } catch (error) {
+    console.error('[GET /api/configuracion]', error);
+    return NextResponse.json(
+      { error: 'No se pudo leer la configuración de planta.' },
+      { status: 500 },
+    );
+  }
+}
+
+export async function PUT(request: Request) {
+  return manejarGuardado(request);
+}
+
+export async function PATCH(request: Request) {
+  return manejarGuardado(request);
+}

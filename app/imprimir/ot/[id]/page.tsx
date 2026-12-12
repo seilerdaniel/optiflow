@@ -5,6 +5,7 @@ import { headers } from 'next/headers';
 import { HojaRuta } from '@/components/despiece/HojaRuta';
 import { PrintToolbar } from '@/components/despiece/PrintToolbar';
 import { isAuthError, safeServerFetch } from '@/lib/api-server';
+import { leerConfiguracionPlanta } from '@/lib/configuracion/planta';
 import { qrSvg, qrUrlOT } from '@/lib/qr';
 import type { DespieceOT } from '@/types/optiflow';
 
@@ -19,12 +20,12 @@ interface HojaRutaPageProps {
   params: Promise<{ id: string }>;
 }
 
-function formatearFechaHora(fecha: Date): string {
+function formatearFechaHora(fecha: Date, zonaHoraria: string): string {
   try {
     return new Intl.DateTimeFormat('es-AR', {
       dateStyle: 'short',
       timeStyle: 'short',
-      timeZone: 'America/Argentina/Buenos_Aires',
+      timeZone: zonaHoraria,
     }).format(fecha);
   } catch {
     return fecha.toISOString();
@@ -57,9 +58,10 @@ export default async function HojaRutaPage({ params }: HojaRutaPageProps) {
     );
   }
 
-  const [result, origin] = await Promise.all([
+  const [result, origin, configPlanta] = await Promise.all([
     safeServerFetch<DespieceOT>(`/api/ot/${otId}/despiece`),
     origenDelPedido(),
+    leerConfiguracionPlanta(),
   ]);
 
   if (!result.ok) {
@@ -80,7 +82,8 @@ export default async function HojaRutaPage({ params }: HojaRutaPageProps) {
   }
 
   const data = result.data;
-  const urlQR = qrUrlOT(origin, data.ot.numero_ot);
+  const { configuracion } = configPlanta;
+  const urlQR = qrUrlOT(origin, data.ot.numero_ot, configuracion.destino_qr);
   let svg = '';
   try {
     svg = qrSvg(urlQR, { px: 112, quiet: 2, label: `OT ${data.ot.numero_ot}` });
@@ -94,8 +97,9 @@ export default async function HojaRutaPage({ params }: HojaRutaPageProps) {
       <HojaRuta
         data={data}
         qrSvg={svg}
-        origin={origin}
-        generadoEn={formatearFechaHora(new Date())}
+        qrUrl={urlQR}
+        leyenda={configuracion.leyenda_hoja_ruta}
+        generadoEn={formatearFechaHora(new Date(), configuracion.zona_horaria)}
       />
     </div>
   );

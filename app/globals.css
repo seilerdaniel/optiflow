@@ -486,6 +486,13 @@
   color: #6b7280;
 }
 
+.hoja-leyenda {
+  margin: 0 0 1.5mm;
+  text-align: center;
+  font-size: 7px;
+  color: #4b5563;
+}
+
 .hoja-pie-origen {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }

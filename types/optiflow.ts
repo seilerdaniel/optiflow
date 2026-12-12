@@ -777,3 +777,43 @@ export interface IniciarEtapaPayload {
 export interface IniciarEtapaResponse {
   registro: RegistroTiempo;
 }
+
+/* ------------------------------------------------------------------ */
+/* Configuración de planta                                             */
+/* ------------------------------------------------------------------ */
+
+/** Destino del escaneo QR impreso en la hoja de ruta. */
+export type DestinoQR = '/terminal' | '/admin/oficina-tecnica/despiece';
+
+/** Qué hacer cuando dos etapas de la misma OT quedan abiertas a la vez. */
+export type PoliticaEtapaConcurrente = 'permitir_con_aviso' | 'bloquear';
+
+/** Acción automática cuando QMS registra una no conformidad. */
+export type AccionNCQms = 'alertar' | 'pausar_y_detener';
+
+export interface ConfiguracionPlanta {
+  nombre_planta: string;
+  zona_horaria: string;
+  leyenda_hoja_ruta: string;
+  destino_qr: DestinoQR;
+  umbral_alerta_default_minutos: number;
+  politica_etapa_concurrente: PoliticaEtapaConcurrente;
+  autocerrar_ot: boolean;
+  accion_nc_qms: AccionNCQms;
+  actualizado_por: string | null;
+  fecha_actualizacion: string | null;
+}
+
+export interface PermisosConfiguracion {
+  /** Administrador: identidad de planta y parámetros operativos. */
+  planta: boolean;
+  /** Administrador o encargado: flujo, terminal y QMS. */
+  flujo: boolean;
+}
+
+export interface ConfiguracionResponse {
+  configuracion: ConfiguracionPlanta;
+  /** `false` si la migración todavía no creó la fila por defecto. */
+  persistido: boolean;
+  permisos: PermisosConfiguracion;
+}

@@ -150,6 +150,30 @@ export const sectores = pgTable(
   (t) => [index('idx_sectores_linea_orden').on(t.lineaArea, t.ordenFlujo)]
 );
 
+/**
+ * Configuración operativa de la planta. Una sola fila (`id = 1`) evita
+ * multiplicar parámetros por entorno; la migración crea la fila por defecto.
+ */
+export const configuracionPlanta = pgTable('configuracion_planta', {
+  id: smallint('id').primaryKey().default(1),
+  nombrePlanta: varchar('nombre_planta', { length: 120 }).notNull().default('De Otro Tiempo'),
+  zonaHoraria: varchar('zona_horaria', { length: 60 })
+    .notNull()
+    .default('America/Argentina/Buenos_Aires'),
+  leyendaHojaRuta: text('leyenda_hoja_ruta')
+    .notNull()
+    .default('Hoja de ruta generada por OptiFlow · De Otro Tiempo · Uso interno de planta.'),
+  destinoQr: varchar('destino_qr', { length: 60 }).notNull().default('/terminal'),
+  umbralAlertaDefaultMinutos: integer('umbral_alerta_default_minutos').notNull().default(240),
+  politicaEtapaConcurrente: varchar('politica_etapa_concurrente', { length: 30 })
+    .notNull()
+    .default('permitir_con_aviso'),
+  autocerrarOt: boolean('autocerrar_ot').notNull().default(true),
+  accionNcQms: varchar('accion_nc_qms', { length: 30 }).notNull().default('alertar'),
+  actualizadoPor: varchar('actualizado_por', { length: 120 }),
+  fechaActualizacion: timestamp('fecha_actualizacion', { withTimezone: true }).notNull().defaultNow(),
+});
+
 /* ------------------------------------------------------------------ */
 /* 3. Órdenes de Trabajo, Tiempos y Pausas                             */
 /* ------------------------------------------------------------------ */

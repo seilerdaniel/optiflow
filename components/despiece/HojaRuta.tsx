@@ -5,7 +5,8 @@ import { formatInteger, formatM2, formatNumber } from '@/lib/format';
 export interface HojaRutaProps {
   data: DespieceOT;
   qrSvg: string;
-  origin: string;
+  qrUrl: string;
+  leyenda?: string;
   generadoEn: string;
 }
 
@@ -46,7 +47,7 @@ function FilaPieza({ pieza }: { pieza: DespiecePieza }) {
   );
 }
 
-export function HojaRuta({ data, qrSvg, origin, generadoEn }: HojaRutaProps) {
+export function HojaRuta({ data, qrSvg, qrUrl, leyenda, generadoEn }: HojaRutaProps) {
   const { ot, resumen } = data;
   const linea = ot.linea_area === 'Cocinas' ? 'cocinas' : 'placares';
   const modulos = Array.isArray(data.modulos) ? data.modulos : [];
@@ -309,9 +310,11 @@ export function HojaRuta({ data, qrSvg, origin, generadoEn }: HojaRutaProps) {
         </table>
       </section>
 
+      {leyenda?.trim() ? <p className="hoja-leyenda">{leyenda.trim()}</p> : null}
+
       <footer className="hoja-pie">
         <span>Generado: {generadoEn}</span>
-        <span className="hoja-pie-origen">Origen del QR: {origin}/?ot={ot.numero_ot}</span>
+        <span className="hoja-pie-origen">Origen del QR: {qrUrl}</span>
         <span>OptiFlow · De Otro Tiempo</span>
       </footer>
     </article>

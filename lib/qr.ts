@@ -459,7 +459,9 @@ export function qrSvg(texto: string, opciones: QROptions = {}): string {
   );
 }
 
-/** URL que codifica el QR: la terminal táctil con la OT precargada. */
-export function qrUrlOT(origen: string, numeroOT: string): string {
-  return `${origen.replace(/\/$/, '')}/?ot=${encodeURIComponent(numeroOT)}`;
+/** URL que codifica el QR: terminal o despiece con la OT precargada. */
+export function qrUrlOT(origen: string, numeroOT: string, destino = '/terminal'): string {
+  const base = origen.replace(/\/$/, '');
+  const ruta = destino.startsWith('/') ? destino : `/${destino}`;
+  return `${base}${ruta}?ot=${encodeURIComponent(numeroOT)}`;
 }

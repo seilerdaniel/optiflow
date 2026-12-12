@@ -23,6 +23,13 @@ export function Sidebar({ usuario }: { usuario: UsuarioSesion }) {
   const [open, setOpen] = useState(false);
   const [saliendo, setSaliendo] = useState(false);
 
+  const secciones = navSections
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) => !item.roles || item.roles.includes(usuario.rol)),
+    }))
+    .filter((section) => section.items.length > 0);
+
   async function cerrarSesion() {
     if (saliendo) return;
     setSaliendo(true);
@@ -142,7 +149,7 @@ export function Sidebar({ usuario }: { usuario: UsuarioSesion }) {
 
         {/* Navegación */}
         <nav className="scrollbar-thin flex-1 overflow-y-auto px-3 py-4" aria-label="Secciones">
-          {navSections.map((section, sectionIndex) => (
+          {secciones.map((section, sectionIndex) => (
             <div key={section.title} className={sectionIndex > 0 ? 'mt-5' : ''}>
               <p className="block px-3 pb-2 font-mono text-[10px] uppercase tracking-[0.2em] text-slate-500 md:hidden lg:block">
                 {section.title}

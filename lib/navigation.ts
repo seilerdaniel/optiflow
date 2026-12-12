@@ -9,8 +9,10 @@ import {
   OrdersIcon,
   QualityIcon,
   SectorsIcon,
+  SettingsIcon,
   TerminalIcon,
 } from '@/components/icons';
+import type { RolUsuario } from '@/types/optiflow';
 
 export interface NavItem {
   href: string;
@@ -20,6 +22,8 @@ export interface NavItem {
   badgeKey?: string;
   /** El enlace vive fuera del shell administrativo. */
   externalShell?: boolean;
+  /** Si se define, sólo esos roles ven el enlace. */
+  roles?: readonly RolUsuario[];
 }
 
 export interface NavSection {
@@ -108,6 +112,18 @@ export const navSections: NavSection[] = [
         label: 'Mantenimiento',
         description: 'TPM por horas netas de uso.',
         icon: MaintenanceIcon,
+      },
+    ],
+  },
+  {
+    title: 'Sistema',
+    items: [
+      {
+        href: '/admin/configuracion',
+        label: 'Configuración',
+        description: 'Identidad de planta, flujo, terminal y QMS.',
+        icon: SettingsIcon,
+        roles: ['admin', 'encargado'],
       },
     ],
   },
