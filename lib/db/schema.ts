@@ -170,9 +170,33 @@ export const configuracionPlanta = pgTable('configuracion_planta', {
     .default('permitir_con_aviso'),
   autocerrarOt: boolean('autocerrar_ot').notNull().default(true),
   accionNcQms: varchar('accion_nc_qms', { length: 30 }).notNull().default('alertar'),
+  tpmUmbralAdvertenciaPct: integer('tpm_umbral_advertencia_pct').notNull().default(85),
   actualizadoPor: varchar('actualizado_por', { length: 120 }),
   fechaActualizacion: timestamp('fecha_actualizacion', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * Catálogos operativos editables desde Configuración. No usa enums para que
+ * el alta/baja de motivos y tipos de falla no requiera migraciones de esquema.
+ */
+export const catalogosOperativos = pgTable(
+  'catalogos_operativos',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedByDefaultAsIdentity(),
+    tipo: varchar('tipo', { length: 30 }).notNull(),
+    nombre: varchar('nombre', { length: 120 }).notNull(),
+    activo: boolean('activo').notNull().default(true),
+    /** Sólo aplica a `motivo_pausa`: el motivo cuenta como reproceso/FTT. */
+    aplicaReproceso: boolean('aplica_reproceso').notNull().default(false),
+    orden: integer('orden').notNull().default(0),
+    fechaCreacion: timestamp('fecha_creacion', { withTimezone: true }).notNull().defaultNow(),
+    fechaActualizacion: timestamp('fecha_actualizacion', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('uq_catalogo_tipo_nombre').on(t.tipo, sql`lower(${t.nombre})`),
+    index('idx_catalogo_tipo_activo').on(t.tipo, t.activo, t.orden),
+  ]
+);
 
 /* ------------------------------------------------------------------ */
 /* 3. Órdenes de Trabajo, Tiempos y Pausas                             */

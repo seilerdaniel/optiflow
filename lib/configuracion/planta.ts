@@ -42,6 +42,7 @@ export const CONFIGURACION_DEFAULTS: ConfiguracionPlanta = {
   politica_etapa_concurrente: 'permitir_con_aviso',
   autocerrar_ot: true,
   accion_nc_qms: 'alertar',
+  tpm_umbral_advertencia_pct: 85,
   actualizado_por: null,
   fecha_actualizacion: null,
 };
@@ -62,14 +63,24 @@ const CAMPOS_CONOCIDOS = [
   'politica_etapa_concurrente',
   'autocerrar_ot',
   'accion_nc_qms',
+  'tpm_umbral_advertencia_pct',
 ] as const;
 
-function esTablaFaltante(error: unknown): boolean {
+export function esTablaFaltante(error: unknown): boolean {
   return (
     typeof error === 'object' &&
     error !== null &&
     'code' in error &&
     (error as { code?: unknown }).code === '42P01'
+  );
+}
+
+export function esColumnaFaltante(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error as { code?: unknown }).code === '42703'
   );
 }
 
@@ -86,6 +97,46 @@ function mapearConfiguracion(
   fila: typeof configuracionPlanta.$inferSelect,
 ): ConfiguracionPlanta {
   return {
+    nombre_planta: fila.nombrePlanta,
+    zona_horaria: fila.zonaHoraria,
+    leyenda_hoja_ruta: fila.leyendaHojaRuta,
+    destino_qr: fila.destinoQr as DestinoQR,
+    umbral_alerta_default_minutos: fila.umbralAlertaDefaultMinutos,
+    politica_etapa_concurrente: fila.politicaEtapaConcurrente as PoliticaEtapaConcurrente,
+    autocerrar_ot: fila.autocerrarOt,
+    accion_nc_qms: fila.accionNcQms as AccionNCQms,
+    tpm_umbral_advertencia_pct: fila.tpmUmbralAdvertenciaPct,
+    actualizado_por: fila.actualizadoPor,
+    fecha_actualizacion: fila.fechaActualizacion?.toISOString() ?? null,
+  };
+}
+
+/**
+ * Fallback cuando la tabla existe pero todavía no tiene las columnas de
+ * Tanda 2. Conserva los valores de Tanda 1 y completa el resto con defaults.
+ */
+async function leerConfiguracionSinTanda2(): Promise<ConfiguracionPlanta | null> {
+  const [fila] = await db
+    .select({
+      nombrePlanta: configuracionPlanta.nombrePlanta,
+      zonaHoraria: configuracionPlanta.zonaHoraria,
+      leyendaHojaRuta: configuracionPlanta.leyendaHojaRuta,
+      destinoQr: configuracionPlanta.destinoQr,
+      umbralAlertaDefaultMinutos: configuracionPlanta.umbralAlertaDefaultMinutos,
+      politicaEtapaConcurrente: configuracionPlanta.politicaEtapaConcurrente,
+      autocerrarOt: configuracionPlanta.autocerrarOt,
+      accionNcQms: configuracionPlanta.accionNcQms,
+      actualizadoPor: configuracionPlanta.actualizadoPor,
+      fechaActualizacion: configuracionPlanta.fechaActualizacion,
+    })
+    .from(configuracionPlanta)
+    .where(eq(configuracionPlanta.id, 1))
+    .limit(1);
+
+  if (!fila) return null;
+
+  return {
+    ...CONFIGURACION_DEFAULTS,
     nombre_planta: fila.nombrePlanta,
     zona_horaria: fila.zonaHoraria,
     leyenda_hoja_ruta: fila.leyendaHojaRuta,
@@ -121,6 +172,17 @@ export async function leerConfiguracionPlanta(): Promise<{
     if (esTablaFaltante(error)) {
       return { configuracion: CONFIGURACION_DEFAULTS, persistido: false };
     }
+    if (esColumnaFaltante(error)) {
+      try {
+        const parcial = await leerConfiguracionSinTanda2();
+        return {
+          configuracion: parcial ?? CONFIGURACION_DEFAULTS,
+          persistido: parcial !== null,
+        };
+      } catch {
+        return { configuracion: CONFIGURACION_DEFAULTS, persistido: false };
+      }
+    }
     throw error;
   }
 }
@@ -146,6 +208,9 @@ export async function guardarConfiguracionPlanta(
   }
   if (cambios.autocerrar_ot !== undefined) columnas.autocerrarOt = cambios.autocerrar_ot;
   if (cambios.accion_nc_qms !== undefined) columnas.accionNcQms = cambios.accion_nc_qms;
+  if (cambios.tpm_umbral_advertencia_pct !== undefined) {
+    columnas.tpmUmbralAdvertenciaPct = cambios.tpm_umbral_advertencia_pct;
+  }
 
   const fechaActualizacion = new Date();
 
@@ -290,6 +355,18 @@ export function validarCambiosConfiguracion(
       return { ok: false, error: 'La acción ante no conformidades no es válida.', status: 400 };
     }
     cambios.accion_nc_qms = accion as AccionNCQms;
+  }
+
+  if ('tpm_umbral_advertencia_pct' in body) {
+    const umbral = body.tpm_umbral_advertencia_pct;
+    if (typeof umbral !== 'number' || !Number.isInteger(umbral) || umbral < 1 || umbral > 99) {
+      return {
+        ok: false,
+        error: 'El umbral preventivo de TPM debe ser un entero entre 1 y 99 por ciento.',
+        status: 400,
+      };
+    }
+    cambios.tpm_umbral_advertencia_pct = umbral;
   }
 
   return { ok: true, cambios };

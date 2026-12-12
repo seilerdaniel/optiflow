@@ -9,9 +9,9 @@ import { BrandMark, ClockIcon, TerminalIcon } from '@/components/icons';
 import { ApiError, browserApi } from '@/lib/api';
 import { formatDateTime, formatInteger, plural } from '@/lib/format';
 import type {
+  CatalogosResponse,
   EstadoPlanta,
   IniciarEtapaResponse,
-  MotivoPausa,
   Operario,
   OperariosResponse,
   OrdenesResponse,
@@ -32,7 +32,7 @@ type Feedback = {
 
 const AREA_ORDER = ['Placares', 'Cocinas', 'Compartido', 'General'] as const;
 
-const MOTIVOS_PAUSA: readonly MotivoPausa[] = [
+const MOTIVOS_PAUSA: readonly string[] = [
   'Falta de herrajes',
   'Error de plano',
   'Ajuste de herramienta',
@@ -90,7 +90,8 @@ export function TerminalFichaje({ initialOt }: { initialOt: number | null }) {
   const [submitting, setSubmitting] = useState(false);
   const [finalizingId, setFinalizingId] = useState<number | null>(null);
   const [pausingId, setPausingId] = useState<number | null>(null);
-  const [motivoPausa, setMotivoPausa] = useState<MotivoPausa>('Falta de herrajes');
+  const [motivoPausa, setMotivoPausa] = useState<string>('Falta de herrajes');
+  const [motivosPausa, setMotivosPausa] = useState<readonly string[]>(MOTIVOS_PAUSA);
   const [observacionPausa, setObservacionPausa] = useState('');
   const [stageBusyId, setStageBusyId] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
@@ -169,6 +170,28 @@ export function TerminalFichaje({ initialOt }: { initialOt: number | null }) {
     }
 
     void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadKey]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    browserApi<CatalogosResponse>('/api/catalogos?tipo=motivo_pausa')
+      .then((data) => {
+        if (cancelled) return;
+        const nombres = data.catalogos
+          .filter((item) => item.activo)
+          .map((item) => item.nombre);
+        if (nombres.length === 0) return;
+        setMotivosPausa(nombres);
+        setMotivoPausa((actual) => (nombres.includes(actual) ? actual : nombres[0]));
+      })
+      .catch(() => {
+        // Sin catálogo persistido la terminal conserva los motivos por defecto.
+      });
+
     return () => {
       cancelled = true;
     };
@@ -667,11 +690,11 @@ export function TerminalFichaje({ initialOt }: { initialOt: number | null }) {
                               <select
                                 id={`motivo-pausa-${registro.id}`}
                                 value={motivoPausa}
-                                onChange={(event) => setMotivoPausa(event.target.value as MotivoPausa)}
+                                onChange={(event) => setMotivoPausa(event.target.value)}
                                 className="select mt-1 w-full"
                                 required
                               >
-                                {MOTIVOS_PAUSA.map((motivo) => (
+                                {motivosPausa.map((motivo) => (
                                   <option key={motivo} value={motivo}>
                                     {motivo}
                                   </option>

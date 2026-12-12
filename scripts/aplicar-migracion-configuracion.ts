@@ -28,15 +28,26 @@ async function main() {
     `select id, nombre_planta from configuracion_planta order by id`,
   );
 
+  const { rows: catalogos } = await pool.query<{ tipo: string; total: string }>(
+    `select tipo, count(*)::text as total
+       from catalogos_operativos
+      group by tipo
+      order by tipo`,
+  );
+
   console.log(`[✓] Columnas en configuracion_planta: ${columnas.length}`);
   console.log(`    ${columnas.map((c) => c.column_name).join(', ')}`);
   console.log(`[✓] Filas de configuración: ${filas.length}`);
   for (const fila of filas) {
     console.log(`    #${fila.id} · ${fila.nombre_planta}`);
   }
+  console.log('[✓] Catálogos operativos:');
+  for (const catalogo of catalogos) {
+    console.log(`    ${catalogo.tipo}: ${catalogo.total} ítem(s)`);
+  }
 
-  if (columnas.length === 0 || filas.length === 0) {
-    throw new Error('La migración no dejó la tabla/fila esperada.');
+  if (columnas.length === 0 || filas.length === 0 || catalogos.length === 0) {
+    throw new Error('La migración no dejó las tablas/filas esperadas.');
   }
 }
 

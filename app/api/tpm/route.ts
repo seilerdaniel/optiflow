@@ -8,12 +8,14 @@ import {
   sectores,
 } from '@/lib/db/schema';
 import { obtenerSesionActual } from '@/lib/auth/session';
+import { leerConfiguracionPlanta } from '@/lib/configuracion/planta';
 
 export async function GET() {
   const sesion = await obtenerSesionActual();
   if (!sesion) return NextResponse.json({ error: 'No autenticado.' }, { status: 401 });
 
-  const [maquinasRows, horasPorSector, historialRows] = await Promise.all([
+  const [{ configuracion }, maquinasRows, horasPorSector, historialRows] = await Promise.all([
+    leerConfiguracionPlanta(),
     db
       .select({
         maq: maquinasTpm,
@@ -45,13 +47,15 @@ export async function GET() {
   ]);
 
   const horasMap = new Map(horasPorSector.map((h) => [h.sectorId, Number(h.minutos) / 60]));
+  const umbralAdvertencia = configuracion.tpm_umbral_advertencia_pct;
 
   const maquinas = maquinasRows.map(({ maq, nombreSector, lineaArea }) => {
     const acum = Math.round((horasMap.get(maq.sectorId) ?? 0) * 100) / 100;
     const desdeUltimo = Math.max(0, Math.round((acum - maq.horasUltimoMantenimiento) * 100) / 100);
     const restantes = Math.max(0, Math.round((maq.intervaloHorasTarget - desdeUltimo) * 100) / 100);
     const pct = maq.intervaloHorasTarget > 0 ? Math.round((desdeUltimo / maq.intervaloHorasTarget) * 100) : 0;
-    const estado = pct >= 100 ? 'critico' : pct >= 80 ? 'advertencia' : 'ok';
+    const estado =
+      pct >= 100 ? 'critico' : pct >= umbralAdvertencia ? 'advertencia' : 'ok';
 
     return {
       id: maq.id,

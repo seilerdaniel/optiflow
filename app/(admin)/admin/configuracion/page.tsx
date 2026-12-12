@@ -9,7 +9,6 @@ import { PageHeader } from '@/components/PageHeader';
 import { ConfiguracionClient } from '@/components/configuracion/ConfiguracionClient';
 import {
   MaintenanceIcon,
-  OperatorsIcon,
   QualityIcon,
   SettingsIcon,
 } from '@/components/icons';
@@ -32,7 +31,7 @@ export default async function ConfiguracionPage() {
     <PageHeader
       eyebrow="Sistema · Configuración"
       title="Configuración de planta"
-      description="Parámetros operativos que gobiernan la hoja de ruta, el fichado de etapas y el comportamiento ante no conformidades. Los cambios se guardan en la base y quedan auditados con usuario y fecha."
+      description="Parámetros operativos que gobiernan la hoja de ruta, el fichado de etapas y el comportamiento ante no conformidades. También podés administrar usuarios, sesiones y catálogos operativos. Los cambios se guardan en la base y quedan auditados con usuario y fecha."
       actions={
         <Link className="btn btn-ghost" href="/admin/dashboard">
           Volver al dashboard
@@ -67,40 +66,23 @@ export default async function ConfiguracionPage() {
         inicial={result.data.configuracion}
         persistido={result.data.persistido}
         permisos={result.data.permisos}
+        usuarioActualId={sesion.id}
       />
 
       <section className="mt-6" aria-labelledby="proximas-tandas">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
             <h2 id="proximas-tandas" className="text-sm font-semibold text-white">
-              Próximas tandas
+              Próxima tanda
             </h2>
             <p className="mt-0.5 text-xs text-slate-400">
-              Estas secciones todavía no se editan desde Configuración. Mientras tanto, cada módulo
-              conserva su pantalla actual.
+              Queda pendiente la Tanda 3. Mientras tanto, cada módulo conserva su pantalla actual.
             </p>
           </div>
           <Badge tone="warning">Próxima tanda</Badge>
         </div>
 
         <div className="mt-3 grid gap-3 md:grid-cols-2">
-          <TandaCard
-            tanda="Tanda 2"
-            titulo="Usuarios, sesiones y catálogos"
-            descripcion="Altas y bajas de usuarios, política de sesiones y administración de catálogos maestros desde un único lugar."
-            icono={<OperatorsIcon className="h-5 w-5" />}
-          >
-            <Link className="btn btn-ghost min-h-9 px-3 text-xs" href="/admin/operarios">
-              Operarios
-            </Link>
-            <Link className="btn btn-ghost min-h-9 px-3 text-xs" href="/admin/sectores">
-              Sectores y flujos
-            </Link>
-            <Link className="btn btn-ghost min-h-9 px-3 text-xs" href="/admin/materiales">
-              Materiales
-            </Link>
-          </TandaCard>
-
           <TandaCard
             tanda="Tanda 3"
             titulo="Despiece, logística y auditoría"

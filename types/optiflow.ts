@@ -800,6 +800,8 @@ export interface ConfiguracionPlanta {
   politica_etapa_concurrente: PoliticaEtapaConcurrente;
   autocerrar_ot: boolean;
   accion_nc_qms: AccionNCQms;
+  /** Porcentaje de uso del intervalo TPM a partir del cual se advierte. */
+  tpm_umbral_advertencia_pct: number;
   actualizado_por: string | null;
   fecha_actualizacion: string | null;
 }
@@ -809,6 +811,12 @@ export interface PermisosConfiguracion {
   planta: boolean;
   /** Administrador o encargado: flujo, terminal y QMS. */
   flujo: boolean;
+  /** Administrador: alta/edición de usuarios. */
+  usuarios: boolean;
+  /** Administrador: sesiones activas y cierre remoto. */
+  sesiones: boolean;
+  /** Administrador o encargado: catálogos operativos y umbral TPM. */
+  catalogos: boolean;
 }
 
 export interface ConfiguracionResponse {
@@ -816,4 +824,72 @@ export interface ConfiguracionResponse {
   /** `false` si la migración todavía no creó la fila por defecto. */
   persistido: boolean;
   permisos: PermisosConfiguracion;
+}
+
+/* ------------------------------------------------------------------ */
+/* Tanda 2 · Catálogos operativos                                     */
+/* ------------------------------------------------------------------ */
+
+export type TipoCatalogoOperativo = 'motivo_pausa' | 'tipo_falla_qms';
+
+export interface CatalogoOperativo {
+  id: number;
+  tipo: TipoCatalogoOperativo;
+  nombre: string;
+  activo: boolean;
+  /** Sólo para motivos de pausa: cuenta como reproceso/FTT. */
+  aplica_reproceso: boolean;
+  orden: number;
+  fecha_creacion: string | null;
+  fecha_actualizacion: string | null;
+}
+
+export interface CatalogosResponse {
+  catalogos: CatalogoOperativo[];
+  persistido: boolean;
+}
+
+/* ------------------------------------------------------------------ */
+/* Tanda 2 · Usuarios y sesiones                                      */
+/* ------------------------------------------------------------------ */
+
+export interface UsuarioAdmin {
+  id: number;
+  usuario: string;
+  nombre: string;
+  email: string | null;
+  telefono_whatsapp: string | null;
+  rol: RolUsuario;
+  activo: boolean;
+  ultimo_acceso: string | null;
+  bloqueado_hasta: string | null;
+  fecha_creacion: string;
+}
+
+export interface UsuariosAdminResponse {
+  usuarios: UsuarioAdmin[];
+  total: number;
+}
+
+export interface SesionAdmin {
+  id: number;
+  usuario_id: number;
+  usuario: string;
+  nombre: string;
+  rol: RolUsuario;
+  ip: string | null;
+  user_agent: string | null;
+  creada_en: string;
+  expira_en: string;
+  cerrada_en: string | null;
+  vigente: boolean;
+}
+
+export interface SesionesAdminResponse {
+  sesiones: SesionAdmin[];
+  resumen: {
+    activas: number;
+    expiradas: number;
+    cerradas: number;
+  };
 }

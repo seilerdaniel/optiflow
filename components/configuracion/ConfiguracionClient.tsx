@@ -5,6 +5,8 @@ import type { FormEvent } from 'react';
 import { useEffect, useMemo, useState } from 'react';
 
 import { AlertIcon, CheckIcon, ClockIcon } from '@/components/icons';
+import { CatalogosPanel } from '@/components/configuracion/CatalogosPanel';
+import { UsuariosSesiones } from '@/components/configuracion/UsuariosSesiones';
 import { browserApi, isApiError } from '@/lib/api';
 import type {
   AccionNCQms,
@@ -59,22 +61,40 @@ interface ConfiguracionClientProps {
   inicial: ConfiguracionPlanta;
   persistido: boolean;
   permisos: PermisosConfiguracion;
+  usuarioActualId: number;
 }
 
 type EstadoGuardado = 'idle' | 'guardando' | 'guardado' | 'error';
+type SeccionConfiguracion = 'planta' | 'usuarios' | 'catalogos';
 
 function fechaLegible(iso: string | null): string {
   if (!iso) return 'Sin guardados todavía';
   return iso.replace('T', ' ').slice(0, 16);
 }
 
-export function ConfiguracionClient({ inicial, persistido, permisos }: ConfiguracionClientProps) {
+export function ConfiguracionClient({
+  inicial,
+  persistido,
+  permisos,
+  usuarioActualId,
+}: ConfiguracionClientProps) {
   const [form, setForm] = useState<ConfiguracionPlanta>(inicial);
   const [guardado, setGuardado] = useState<ConfiguracionPlanta>(inicial);
   const [persistidoLocal, setPersistidoLocal] = useState(persistido);
   const [estado, setEstado] = useState<EstadoGuardado>('idle');
   const [mensaje, setMensaje] = useState<string | null>(null);
   const [modalDescartar, setModalDescartar] = useState(false);
+  const [seccion, setSeccion] = useState<SeccionConfiguracion>('planta');
+
+  const tabs: { id: SeccionConfiguracion; etiqueta: string; visible: boolean }[] = [
+    { id: 'planta', etiqueta: 'Planta y flujo', visible: true },
+    {
+      id: 'usuarios',
+      etiqueta: 'Usuarios y sesiones',
+      visible: permisos.usuarios || permisos.sesiones,
+    },
+    { id: 'catalogos', etiqueta: 'Catálogos', visible: permisos.catalogos },
+  ];
 
   const cambiosPendientes = useMemo(
     () => JSON.stringify(form) !== JSON.stringify(guardado),
@@ -157,7 +177,34 @@ export function ConfiguracionClient({ inicial, persistido, permisos }: Configura
   }
 
   return (
-    <form onSubmit={guardar} className="space-y-4">
+    <div className="space-y-4">
+      <div
+        role="tablist"
+        aria-label="Secciones de configuración"
+        className="flex flex-wrap gap-2 rounded-xl border border-white/10 bg-white/[0.02] p-1.5"
+      >
+        {tabs
+          .filter((tab) => tab.visible)
+          .map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={seccion === tab.id}
+              onClick={() => setSeccion(tab.id)}
+              className={`focus-ring rounded-lg px-3 py-2 text-sm transition ${
+                seccion === tab.id
+                  ? 'bg-cian/15 text-cian shadow-[inset_0_0_0_1px_rgba(34,211,238,0.35)]'
+                  : 'text-slate-300 hover:bg-white/5'
+              }`}
+            >
+              {tab.etiqueta}
+            </button>
+          ))}
+      </div>
+
+      {seccion === 'planta' ? (
+        <form onSubmit={guardar} className="space-y-4">
       {!persistidoLocal ? (
         <div
           role="status"
@@ -186,7 +233,7 @@ export function ConfiguracionClient({ inicial, persistido, permisos }: Configura
                 </p>
               </div>
               <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-slate-500">
-                Tanda 1
+                Parámetros
               </span>
             </div>
 
@@ -278,7 +325,7 @@ export function ConfiguracionClient({ inicial, persistido, permisos }: Configura
                 </p>
               </div>
               <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-slate-500">
-                Tanda 1
+                Parámetros
               </span>
             </div>
 
@@ -415,6 +462,11 @@ export function ConfiguracionClient({ inicial, persistido, permisos }: Configura
                   form.accion_nc_qms
                 }
               />
+              <ResumenFila
+                etiqueta="Alerta TPM"
+                valor={`${form.tpm_umbral_advertencia_pct}% de uso`}
+                mono
+              />
               <div className="border-t border-white/10 pt-3 text-xs text-slate-500">
                 Último guardado: {fechaLegible(guardado.fecha_actualizacion)}
                 {guardado.actualizado_por ? ` · ${guardado.actualizado_por}` : ''}
@@ -526,7 +578,17 @@ export function ConfiguracionClient({ inicial, persistido, permisos }: Configura
           </div>
         </div>
       ) : null}
-    </form>
+        </form>
+      ) : null}
+
+      {seccion === 'usuarios' && (permisos.usuarios || permisos.sesiones) ? (
+        <UsuariosSesiones usuarioActualId={usuarioActualId} />
+      ) : null}
+
+      {seccion === 'catalogos' && permisos.catalogos ? (
+        <CatalogosPanel tpmInicial={inicial.tpm_umbral_advertencia_pct} />
+      ) : null}
+    </div>
   );
 }
 

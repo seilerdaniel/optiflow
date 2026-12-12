@@ -10,22 +10,14 @@ import { Panel } from '@/components/Panel';
 import { ProgressBar } from '@/components/ProgressBar';
 import { formatDateTime, formatInteger, formatPercent, plural } from '@/lib/format';
 import { isAuthError, safeServerFetch } from '@/lib/api-server';
+import { nombresCatalogoActivo } from '@/lib/configuracion/catalogos';
 import { toneForEstadoNC } from '@/lib/status';
-import type { EstadoNoConformidad, QMSResponse, TipoFalla } from '@/types/optiflow';
+import type { EstadoNoConformidad, QMSResponse } from '@/types/optiflow';
 
 export const metadata: Metadata = { title: 'Calidad' };
 export const dynamic = 'force-dynamic';
 
 const ESTADOS: EstadoNoConformidad[] = ['Pendiente', 'En Reproceso', 'Resuelto', 'Descartado'];
-
-const TIPOS_FALLA: TipoFalla[] = [
-  'Rotura de placa / Astillado',
-  'Error de veta',
-  'Defecto de laca / Lustre',
-  'Falla de mecanizado / Cota',
-  'Error de plano',
-  'Otro',
-];
 
 interface CalidadPageProps {
   searchParams: Promise<{
@@ -82,6 +74,10 @@ export default async function CalidadPage({ searchParams }: CalidadPageProps) {
   }
 
   const { no_conformidades: ncs, resumen } = result.data;
+  const tiposFallaCatalogo = await nombresCatalogoActivo('tipo_falla_qms');
+  const tiposFalla = params.tipo_falla && !tiposFallaCatalogo.includes(params.tipo_falla)
+    ? [params.tipo_falla, ...tiposFallaCatalogo]
+    : tiposFallaCatalogo;
   const hayFiltros = Boolean(params.estado || params.tipo_falla || params.desde || params.hasta);
   const maxTipo = resumen.por_tipo.reduce((max, item) => Math.max(max, item.cantidad), 0);
 
@@ -193,7 +189,7 @@ export default async function CalidadPage({ searchParams }: CalidadPageProps) {
             <span className="label">Tipo de falla</span>
             <select name="tipo_falla" defaultValue={params.tipo_falla ?? ''} className="select mt-1.5">
               <option value="">Todos los tipos</option>
-              {TIPOS_FALLA.map((tipo) => (
+              {tiposFalla.map((tipo) => (
                 <option key={tipo} value={tipo}>
                   {tipo}
                 </option>

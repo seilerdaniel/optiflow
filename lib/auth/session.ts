@@ -8,13 +8,15 @@ import type { RolUsuario, UsuarioSesion } from '@/types/optiflow';
 export const COOKIE_SESION = 'optiflow_session';
 const DURACION_SESION_MS = 1000 * 60 * 60 * 14; // 14 horas (turno completo)
 
-const ROLES_VALIDOS: readonly RolUsuario[] = [
+export const ROLES_USUARIO_VALIDOS: readonly RolUsuario[] = [
   'admin',
   'oficina_tecnica',
   'encargado',
   'calidad',
   'operario',
 ];
+
+const ROLES_VALIDOS = ROLES_USUARIO_VALIDOS;
 
 /** Conserva el rol del esquema; cualquier valor desconocido cae a operario. */
 export function normalizarRol(rol: string): RolUsuario {

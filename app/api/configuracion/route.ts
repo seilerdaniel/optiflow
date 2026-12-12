@@ -3,6 +3,8 @@ import { NextResponse } from 'next/server';
 import { tieneCapacidad } from '@/lib/auth/permisos';
 import { obtenerSesionActual } from '@/lib/auth/session';
 import {
+  esColumnaFaltante,
+  esTablaFaltante,
   guardarConfiguracionPlanta,
   leerConfiguracionPlanta,
   validarCambiosConfiguracion,
@@ -32,16 +34,11 @@ async function manejarGuardado(request: Request) {
     return NextResponse.json({ configuracion, persistido: true });
   } catch (error) {
     console.error('[PUT/PATCH /api/configuracion]', error);
-    if (
-      typeof error === 'object' &&
-      error !== null &&
-      'code' in error &&
-      (error as { code?: unknown }).code === '42P01'
-    ) {
+    if (esTablaFaltante(error) || esColumnaFaltante(error)) {
       return NextResponse.json(
         {
           error:
-            'La tabla de configuración no existe. Aplicá la migración con "npm run migrar:configuracion".',
+            'La configuración de Tanda 2 todavía no está migrada. Aplicá la migración con "npm run migrar:configuracion".',
         },
         { status: 503 },
       );
@@ -69,6 +66,9 @@ export async function GET() {
       permisos: {
         planta: sesion.rol === 'admin',
         flujo: tieneCapacidad(sesion.rol, 'configurar_planta'),
+        usuarios: tieneCapacidad(sesion.rol, 'gestionar_usuarios'),
+        sesiones: tieneCapacidad(sesion.rol, 'gestionar_sesiones'),
+        catalogos: tieneCapacidad(sesion.rol, 'configurar_planta'),
       },
     });
   } catch (error) {
