@@ -35,6 +35,10 @@ async function main() {
       order by tipo`,
   );
 
+  const { rows: auditoria } = await pool.query<{ total: string }>(
+    `select count(*)::text as total from audit_logs`,
+  );
+
   console.log(`[✓] Columnas en configuracion_planta: ${columnas.length}`);
   console.log(`    ${columnas.map((c) => c.column_name).join(', ')}`);
   console.log(`[✓] Filas de configuración: ${filas.length}`);
@@ -45,9 +49,26 @@ async function main() {
   for (const catalogo of catalogos) {
     console.log(`    ${catalogo.tipo}: ${catalogo.total} ítem(s)`);
   }
+  console.log(`[✓] audit_logs: ${auditoria[0]?.total ?? 0} evento(s)`);
+
+  const faltantesTanda3 = [
+    'placa_ancho_estandar_mm',
+    'placa_alto_estandar_mm',
+    'desperdicio_placa_pct',
+    'exigir_panol_antes_herrajes',
+    'exigir_bultos_y_nc_para_entregado',
+    'densidad_tactil',
+    'auto_refresco_segundos',
+    'etiqueta_ancho_mm',
+    'etiqueta_alto_mm',
+    'copias_hoja_ruta',
+  ].filter((columna) => !columnas.some((c) => c.column_name === columna));
 
   if (columnas.length === 0 || filas.length === 0 || catalogos.length === 0) {
     throw new Error('La migración no dejó las tablas/filas esperadas.');
+  }
+  if (faltantesTanda3.length > 0) {
+    throw new Error(`Faltan columnas de Tanda 3: ${faltantesTanda3.join(', ')}`);
   }
 }
 

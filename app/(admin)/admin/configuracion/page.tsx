@@ -73,20 +73,21 @@ export default async function ConfiguracionPage() {
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
             <h2 id="proximas-tandas" className="text-sm font-semibold text-white">
-              Próxima tanda
+              Próximo bloque
             </h2>
             <p className="mt-0.5 text-xs text-slate-400">
-              Queda pendiente la Tanda 3. Mientras tanto, cada módulo conserva su pantalla actual.
+              Queda pendiente el módulo dedicado del sector Lustre. Mientras tanto, cada módulo
+              conserva su pantalla actual.
             </p>
           </div>
-          <Badge tone="warning">Próxima tanda</Badge>
+          <Badge tone="warning">Lustre</Badge>
         </div>
 
         <div className="mt-3 grid gap-3 md:grid-cols-2">
           <TandaCard
-            tanda="Tanda 3"
-            titulo="Despiece, logística y auditoría"
-            descripcion="Parámetros de despiece y despacho, junto con la auditoría de cambios y la trazabilidad completa de la planta."
+            tanda="Sector Lustre"
+            titulo="Módulo dedicado de Lustre"
+            descripcion="Puesta en marcha del flujo de Lustre como sector especial con su propia configuración, seguimiento y parámetros de calidad."
             icono={<SettingsIcon className="h-5 w-5" />}
           >
             <Link

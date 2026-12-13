@@ -9,6 +9,7 @@ import {
   leerConfiguracionPlanta,
   validarCambiosConfiguracion,
 } from '@/lib/configuracion/planta';
+import { registrarAuditoria } from '@/lib/configuracion/auditoria';
 
 async function manejarGuardado(request: Request) {
   const sesion = await obtenerSesionActual();
@@ -31,6 +32,15 @@ async function manejarGuardado(request: Request) {
 
   try {
     const configuracion = await guardarConfiguracionPlanta(validacion.cambios, sesion.nombre);
+
+    await registrarAuditoria({
+      usuarioId: sesion.id,
+      entidad: 'configuracion_planta',
+      entidadId: 1,
+      accion: 'actualizar',
+      detalle: validacion.cambios as Record<string, unknown>,
+    });
+
     return NextResponse.json({ configuracion, persistido: true });
   } catch (error) {
     console.error('[PUT/PATCH /api/configuracion]', error);
@@ -38,7 +48,7 @@ async function manejarGuardado(request: Request) {
       return NextResponse.json(
         {
           error:
-            'La configuración de Tanda 2 todavía no está migrada. Aplicá la migración con "npm run migrar:configuracion".',
+            'La configuración de Tanda 3 todavía no está migrada. Aplicá la migración con "npm run migrar:configuracion".',
         },
         { status: 503 },
       );
@@ -69,6 +79,7 @@ export async function GET() {
         usuarios: tieneCapacidad(sesion.rol, 'gestionar_usuarios'),
         sesiones: tieneCapacidad(sesion.rol, 'gestionar_sesiones'),
         catalogos: tieneCapacidad(sesion.rol, 'configurar_planta'),
+        auditoria: tieneCapacidad(sesion.rol, 'ver_auditoria'),
       },
     });
   } catch (error) {

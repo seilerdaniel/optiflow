@@ -18,6 +18,7 @@ import {
   type OrdenFlujoContexto,
 } from '@/core/flujo/reglas';
 import { mapearRegistroAPI, mapearSectorFlujo } from '@/lib/flujo/servicio';
+import { leerConfiguracionPlanta } from '@/lib/configuracion/planta';
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const sesion = await obtenerSesionActual();
@@ -75,7 +76,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     .returning();
 
   // Verificar si con esta etapa la OT completó toda su hoja de ruta
-  const [[ot], todosSectores, regsOt, [herrajesPend], [bultosStats]] = await Promise.all([
+  const [[ot], todosSectores, regsOt, [herrajesPend], [bultosStats], configPlanta] = await Promise.all([
     db.select().from(ordenesTrabajo).where(eq(ordenesTrabajo.id, reg.otId)).limit(1),
     db.select().from(sectores),
     db.select().from(registrosTiempos).where(eq(registrosTiempos.otId, reg.otId)),
@@ -95,6 +96,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       })
       .from(otDespiecePiezas)
       .where(eq(otDespiecePiezas.otId, reg.otId)),
+    leerConfiguracionPlanta(),
   ]);
 
   let cierre: { listo: boolean; pendientes: string[]; estado_ot: string } | null = null;
@@ -122,6 +124,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       herrajesPendientesPanol: Number(herrajesPend?.pendientes ?? 0),
       bultosTotales: Number(bultosStats?.totales ?? 0),
       bultosCargados: Number(bultosStats?.cargados ?? 0),
+      exigirPanolAntesHerrajes: configPlanta.configuracion.exigir_panol_antes_herrajes,
     };
 
     const hoja = evaluarHojaDeRuta(contexto, todosSectores.map(mapearSectorFlujo), finalizadosIds, abiertosMap);

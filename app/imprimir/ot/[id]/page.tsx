@@ -93,7 +93,12 @@ export default async function HojaRutaPage({ params }: HojaRutaPageProps) {
 
   return (
     <div className="hoja-ruta-pagina">
-      <PrintToolbar otId={otId} />
+      <PrintToolbar
+        otId={otId}
+        copias={configuracion.copias_hoja_ruta}
+        etiquetaAnchoMm={configuracion.etiqueta_ancho_mm}
+        etiquetaAltoMm={configuracion.etiqueta_alto_mm}
+      />
       <HojaRuta
         data={data}
         qrSvg={svg}

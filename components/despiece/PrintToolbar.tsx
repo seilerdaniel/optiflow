@@ -11,7 +11,17 @@ import Link from 'next/link';
  * hoja A4 no puede tocar el Dashboard ni la Terminal táctil. Con `?auto=1`
  * (el botón de Oficina Técnica) se abre el diálogo de impresión una sola vez.
  */
-export function PrintToolbar({ otId }: { otId: number }) {
+export function PrintToolbar({
+  otId,
+  copias = 1,
+  etiquetaAnchoMm = 100,
+  etiquetaAltoMm = 60,
+}: {
+  otId: number;
+  copias?: number;
+  etiquetaAnchoMm?: number;
+  etiquetaAltoMm?: number;
+}) {
   useEffect(() => {
     document.body.classList.add('hoja-ruta-activa');
 
@@ -29,6 +39,9 @@ export function PrintToolbar({ otId }: { otId: number }) {
       <div className="min-w-0">
         <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-slate-400">Vista de impresión</p>
         <p className="text-sm text-white">Hoja de ruta y despiece · A4</p>
+        <p className="mt-0.5 font-mono text-[10px] text-slate-400">
+          {copias} copia/s · etiqueta {etiquetaAnchoMm}×{etiquetaAltoMm} mm
+        </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Link className="btn btn-ghost" href={`/admin/oficina-tecnica/despiece?ot=${otId}`}>

@@ -5,6 +5,8 @@ import type { FormEvent } from 'react';
 import { useEffect, useMemo, useState } from 'react';
 
 import { AlertIcon, CheckIcon, ClockIcon } from '@/components/icons';
+import { AparienciaImpresion } from '@/components/configuracion/AparienciaImpresion';
+import { AuditoriaPanel } from '@/components/configuracion/AuditoriaPanel';
 import { CatalogosPanel } from '@/components/configuracion/CatalogosPanel';
 import { UsuariosSesiones } from '@/components/configuracion/UsuariosSesiones';
 import { browserApi, isApiError } from '@/lib/api';
@@ -65,7 +67,7 @@ interface ConfiguracionClientProps {
 }
 
 type EstadoGuardado = 'idle' | 'guardando' | 'guardado' | 'error';
-type SeccionConfiguracion = 'planta' | 'usuarios' | 'catalogos';
+type SeccionConfiguracion = 'planta' | 'apariencia' | 'usuarios' | 'catalogos' | 'auditoria';
 
 function fechaLegible(iso: string | null): string {
   if (!iso) return 'Sin guardados todavía';
@@ -88,12 +90,14 @@ export function ConfiguracionClient({
 
   const tabs: { id: SeccionConfiguracion; etiqueta: string; visible: boolean }[] = [
     { id: 'planta', etiqueta: 'Planta y flujo', visible: true },
+    { id: 'apariencia', etiqueta: 'Apariencia e impresión', visible: permisos.flujo },
     {
       id: 'usuarios',
       etiqueta: 'Usuarios y sesiones',
       visible: permisos.usuarios || permisos.sesiones,
     },
     { id: 'catalogos', etiqueta: 'Catálogos', visible: permisos.catalogos },
+    { id: 'auditoria', etiqueta: 'Auditoría y sistema', visible: permisos.auditoria },
   ];
 
   const cambiosPendientes = useMemo(
@@ -146,12 +150,23 @@ export function ConfiguracionClient({
           politica_etapa_concurrente: form.politica_etapa_concurrente,
           autocerrar_ot: form.autocerrar_ot,
           accion_nc_qms: form.accion_nc_qms,
+          tpm_umbral_advertencia_pct: form.tpm_umbral_advertencia_pct,
+          placa_ancho_estandar_mm: form.placa_ancho_estandar_mm,
+          placa_alto_estandar_mm: form.placa_alto_estandar_mm,
+          desperdicio_placa_pct: form.desperdicio_placa_pct,
+          exigir_panol_antes_herrajes: form.exigir_panol_antes_herrajes,
+          exigir_bultos_y_nc_para_entregado: form.exigir_bultos_y_nc_para_entregado,
         }
       : {
           umbral_alerta_default_minutos: form.umbral_alerta_default_minutos,
           politica_etapa_concurrente: form.politica_etapa_concurrente,
           autocerrar_ot: form.autocerrar_ot,
           accion_nc_qms: form.accion_nc_qms,
+          placa_ancho_estandar_mm: form.placa_ancho_estandar_mm,
+          placa_alto_estandar_mm: form.placa_alto_estandar_mm,
+          desperdicio_placa_pct: form.desperdicio_placa_pct,
+          exigir_panol_antes_herrajes: form.exigir_panol_antes_herrajes,
+          exigir_bultos_y_nc_para_entregado: form.exigir_bultos_y_nc_para_entregado,
         };
 
     setEstado('guardando');
@@ -423,6 +438,128 @@ export function ConfiguracionClient({
               </div>
             </div>
           </section>
+
+          <section className="panel">
+            <div className="panel-header">
+              <div>
+                <h2 className="text-sm font-semibold text-white">Despiece, pañol y logística</h2>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  Medidas de placa para estimar material y reglas que ordenan el pañol y la entrega
+                  final.
+                </p>
+              </div>
+              <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-slate-500">
+                Operación
+              </span>
+            </div>
+
+            <div className="panel-body space-y-5">
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="label">Ancho estándar de placa (mm)</span>
+                  <input
+                    type="number"
+                    min={100}
+                    max={5000}
+                    step={1}
+                    value={form.placa_ancho_estandar_mm}
+                    onChange={(event) =>
+                      cambiar(
+                        'placa_ancho_estandar_mm',
+                        Math.max(100, Math.trunc(Number(event.target.value) || 100)),
+                      )
+                    }
+                    className="input mt-1.5 font-mono"
+                  />
+                </label>
+
+                <label className="block">
+                  <span className="label">Alto estándar de placa (mm)</span>
+                  <input
+                    type="number"
+                    min={100}
+                    max={5000}
+                    step={1}
+                    value={form.placa_alto_estandar_mm}
+                    onChange={(event) =>
+                      cambiar(
+                        'placa_alto_estandar_mm',
+                        Math.max(100, Math.trunc(Number(event.target.value) || 100)),
+                      )
+                    }
+                    className="input mt-1.5 font-mono"
+                  />
+                </label>
+
+                <label className="block">
+                  <span className="label">Desperdicio por defecto (%)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={50}
+                    step={1}
+                    value={form.desperdicio_placa_pct}
+                    onChange={(event) =>
+                      cambiar(
+                        'desperdicio_placa_pct',
+                        Math.min(50, Math.max(0, Math.trunc(Number(event.target.value) || 0))),
+                      )
+                    }
+                    className="input mt-1.5 font-mono"
+                  />
+                </label>
+              </div>
+
+              <p className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-slate-400">
+                El despiece estima placas con una superficie de{' '}
+                {(
+                  (form.placa_ancho_estandar_mm * form.placa_alto_estandar_mm) /
+                  1_000_000
+                ).toFixed(2)}{' '}
+                m² y {form.desperdicio_placa_pct}% de desperdicio.
+              </p>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="flex min-h-14 cursor-pointer items-start gap-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-3">
+                  <input
+                    type="checkbox"
+                    checked={form.exigir_panol_antes_herrajes}
+                    onChange={(event) =>
+                      cambiar('exigir_panol_antes_herrajes', event.target.checked)
+                    }
+                    className="focus-ring mt-0.5 h-5 w-5 shrink-0 rounded border-white/20 bg-antracita accent-cian"
+                  />
+                  <span>
+                    <span className="block text-sm font-medium text-white">
+                      Pañol antes de herrajes
+                    </span>
+                    <span className="mt-0.5 block text-xs text-slate-400">
+                      Bloquea Colocación de Herrajes hasta que el pañol entregue todos los ítems.
+                    </span>
+                  </span>
+                </label>
+
+                <label className="flex min-h-14 cursor-pointer items-start gap-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-3">
+                  <input
+                    type="checkbox"
+                    checked={form.exigir_bultos_y_nc_para_entregado}
+                    onChange={(event) =>
+                      cambiar('exigir_bultos_y_nc_para_entregado', event.target.checked)
+                    }
+                    className="focus-ring mt-0.5 h-5 w-5 shrink-0 rounded border-white/20 bg-antracita accent-cian"
+                  />
+                  <span>
+                    <span className="block text-sm font-medium text-white">
+                      Controlar entrega final
+                    </span>
+                    <span className="mt-0.5 block text-xs text-slate-400">
+                      Exige bultos cargados y sin NC abiertas para marcar la OT como Entregada.
+                    </span>
+                  </span>
+                </label>
+              </div>
+            </div>
+          </section>
         </div>
 
         <div className="space-y-4">
@@ -466,6 +603,28 @@ export function ConfiguracionClient({
                 etiqueta="Alerta TPM"
                 valor={`${form.tpm_umbral_advertencia_pct}% de uso`}
                 mono
+              />
+              <ResumenFila
+                etiqueta="Placa estándar"
+                valor={`${form.placa_ancho_estandar_mm}×${form.placa_alto_estandar_mm} mm`}
+                mono
+              />
+              <ResumenFila
+                etiqueta="Desperdicio"
+                valor={`${form.desperdicio_placa_pct}%`}
+                mono
+              />
+              <ResumenFila
+                etiqueta="Pañol antes de herrajes"
+                valor={form.exigir_panol_antes_herrajes ? 'Exigido' : 'Flexible'}
+              />
+              <ResumenFila
+                etiqueta="Entrega final"
+                valor={
+                  form.exigir_bultos_y_nc_para_entregado
+                    ? 'Bultos + sin NC'
+                    : 'Sin control adicional'
+                }
               />
               <div className="border-t border-white/10 pt-3 text-xs text-slate-500">
                 Último guardado: {fechaLegible(guardado.fecha_actualizacion)}
@@ -588,6 +747,16 @@ export function ConfiguracionClient({
       {seccion === 'catalogos' && permisos.catalogos ? (
         <CatalogosPanel tpmInicial={inicial.tpm_umbral_advertencia_pct} />
       ) : null}
+
+      {seccion === 'apariencia' && permisos.flujo ? (
+        <AparienciaImpresion
+          inicial={guardado}
+          puedeEditar={permisos.flujo}
+          usuarioActualId={usuarioActualId}
+        />
+      ) : null}
+
+      {seccion === 'auditoria' && permisos.auditoria ? <AuditoriaPanel /> : null}
     </div>
   );
 }

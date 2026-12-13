@@ -12,6 +12,7 @@ import {
 import { obtenerSesionActual } from '@/lib/auth/session';
 import { evaluarHojaDeRuta, type OrdenFlujoContexto } from '@/core/flujo/reglas';
 import { mapearRegistroAPI, mapearSectorFlujo } from '@/lib/flujo/servicio';
+import { leerConfiguracionPlanta } from '@/lib/configuracion/planta';
 
 export async function GET(request: Request) {
   const sesion = await obtenerSesionActual();
@@ -104,7 +105,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const [[ot], [sector], todosSectores, regsOt, abiertasOperario, herrajesPend, bultosStats, [opRecord]] =
+    const [[ot], [sector], todosSectores, regsOt, abiertasOperario, herrajesPend, bultosStats, [opRecord], configPlanta] =
       await Promise.all([
       db.select().from(ordenesTrabajo).where(eq(ordenesTrabajo.id, otId)).limit(1),
       db.select().from(sectores).where(eq(sectores.id, sectorId)).limit(1),
@@ -142,6 +143,7 @@ export async function POST(request: Request) {
         .from(operarios)
         .where(sql`lower(${operarios.nombre}) = lower(${operarioNombre})`)
         .limit(1),
+      leerConfiguracionPlanta(),
     ]);
 
   if (!ot) return NextResponse.json({ error: 'La OT no existe.' }, { status: 404 });
@@ -206,6 +208,7 @@ export async function POST(request: Request) {
     herrajesPendientesPanol: Number(herrajesPend[0]?.pendientes ?? 0),
     bultosTotales: Number(bultosStats[0]?.totales ?? 0),
     bultosCargados: Number(bultosStats[0]?.cargados ?? 0),
+    exigirPanolAntesHerrajes: configPlanta.configuracion.exigir_panol_antes_herrajes,
   };
 
   const hoja = evaluarHojaDeRuta(contexto, todosSectores.map(mapearSectorFlujo), finalizadosIds, abiertosMap);

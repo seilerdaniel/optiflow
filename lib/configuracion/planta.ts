@@ -5,6 +5,7 @@ import { configuracionPlanta } from '@/lib/db/schema';
 import type {
   AccionNCQms,
   ConfiguracionPlanta,
+  DensidadTactil,
   DestinoQR,
   PoliticaEtapaConcurrente,
 } from '@/types/optiflow';
@@ -20,6 +21,8 @@ export const POLITICAS_ETAPA_CONCURRENTE: readonly PoliticaEtapaConcurrente[] = 
 ];
 
 export const ACCIONES_NC_QMS: readonly AccionNCQms[] = ['alertar', 'pausar_y_detener'];
+
+export const DENSIDADES_TACTILES: readonly DensidadTactil[] = ['compacta', 'comoda', 'amplia'];
 
 /** Zonas habituales de la planta; el API acepta cualquier zona IANA válida. */
 export const ZONAS_HORARIAS_SUGERIDAS = [
@@ -43,6 +46,16 @@ export const CONFIGURACION_DEFAULTS: ConfiguracionPlanta = {
   autocerrar_ot: true,
   accion_nc_qms: 'alertar',
   tpm_umbral_advertencia_pct: 85,
+  placa_ancho_estandar_mm: 2440,
+  placa_alto_estandar_mm: 1830,
+  desperdicio_placa_pct: 8,
+  exigir_panol_antes_herrajes: true,
+  exigir_bultos_y_nc_para_entregado: true,
+  densidad_tactil: 'comoda',
+  auto_refresco_segundos: 30,
+  etiqueta_ancho_mm: 100,
+  etiqueta_alto_mm: 60,
+  copias_hoja_ruta: 1,
   actualizado_por: null,
   fecha_actualizacion: null,
 };
@@ -64,6 +77,16 @@ const CAMPOS_CONOCIDOS = [
   'autocerrar_ot',
   'accion_nc_qms',
   'tpm_umbral_advertencia_pct',
+  'placa_ancho_estandar_mm',
+  'placa_alto_estandar_mm',
+  'desperdicio_placa_pct',
+  'exigir_panol_antes_herrajes',
+  'exigir_bultos_y_nc_para_entregado',
+  'densidad_tactil',
+  'auto_refresco_segundos',
+  'etiqueta_ancho_mm',
+  'etiqueta_alto_mm',
+  'copias_hoja_ruta',
 ] as const;
 
 export function esTablaFaltante(error: unknown): boolean {
@@ -97,6 +120,57 @@ function mapearConfiguracion(
   fila: typeof configuracionPlanta.$inferSelect,
 ): ConfiguracionPlanta {
   return {
+    nombre_planta: fila.nombrePlanta,
+    zona_horaria: fila.zonaHoraria,
+    leyenda_hoja_ruta: fila.leyendaHojaRuta,
+    destino_qr: fila.destinoQr as DestinoQR,
+    umbral_alerta_default_minutos: fila.umbralAlertaDefaultMinutos,
+    politica_etapa_concurrente: fila.politicaEtapaConcurrente as PoliticaEtapaConcurrente,
+    autocerrar_ot: fila.autocerrarOt,
+    accion_nc_qms: fila.accionNcQms as AccionNCQms,
+    tpm_umbral_advertencia_pct: fila.tpmUmbralAdvertenciaPct,
+    placa_ancho_estandar_mm: fila.placaAnchoEstandarMm,
+    placa_alto_estandar_mm: fila.placaAltoEstandarMm,
+    desperdicio_placa_pct: fila.desperdicioPlacaPct,
+    exigir_panol_antes_herrajes: fila.exigirPanolAntesHerrajes,
+    exigir_bultos_y_nc_para_entregado: fila.exigirBultosYNcParaEntregado,
+    densidad_tactil: fila.densidadTactil as DensidadTactil,
+    auto_refresco_segundos: fila.autoRefrescoSegundos,
+    etiqueta_ancho_mm: fila.etiquetaAnchoMm,
+    etiqueta_alto_mm: fila.etiquetaAltoMm,
+    copias_hoja_ruta: fila.copiasHojaRuta,
+    actualizado_por: fila.actualizadoPor,
+    fecha_actualizacion: fila.fechaActualizacion?.toISOString() ?? null,
+  };
+}
+
+/**
+ * Fallback cuando la tabla existe con Tanda 1 + Tanda 2 pero todavía no tiene
+ * las columnas de Tanda 3. Conserva lo persistido y completa con defaults.
+ */
+async function leerConfiguracionSinTanda3(): Promise<ConfiguracionPlanta | null> {
+  const [fila] = await db
+    .select({
+      nombrePlanta: configuracionPlanta.nombrePlanta,
+      zonaHoraria: configuracionPlanta.zonaHoraria,
+      leyendaHojaRuta: configuracionPlanta.leyendaHojaRuta,
+      destinoQr: configuracionPlanta.destinoQr,
+      umbralAlertaDefaultMinutos: configuracionPlanta.umbralAlertaDefaultMinutos,
+      politicaEtapaConcurrente: configuracionPlanta.politicaEtapaConcurrente,
+      autocerrarOt: configuracionPlanta.autocerrarOt,
+      accionNcQms: configuracionPlanta.accionNcQms,
+      tpmUmbralAdvertenciaPct: configuracionPlanta.tpmUmbralAdvertenciaPct,
+      actualizadoPor: configuracionPlanta.actualizadoPor,
+      fechaActualizacion: configuracionPlanta.fechaActualizacion,
+    })
+    .from(configuracionPlanta)
+    .where(eq(configuracionPlanta.id, 1))
+    .limit(1);
+
+  if (!fila) return null;
+
+  return {
+    ...CONFIGURACION_DEFAULTS,
     nombre_planta: fila.nombrePlanta,
     zona_horaria: fila.zonaHoraria,
     leyenda_hoja_ruta: fila.leyendaHojaRuta,
@@ -174,6 +248,15 @@ export async function leerConfiguracionPlanta(): Promise<{
     }
     if (esColumnaFaltante(error)) {
       try {
+        const sinTanda3 = await leerConfiguracionSinTanda3();
+        if (sinTanda3 !== null) {
+          return { configuracion: sinTanda3, persistido: true };
+        }
+      } catch {
+        // La tabla podría ser anterior a Tanda 2; probamos el fallback mínimo.
+      }
+
+      try {
         const parcial = await leerConfiguracionSinTanda2();
         return {
           configuracion: parcial ?? CONFIGURACION_DEFAULTS,
@@ -210,6 +293,36 @@ export async function guardarConfiguracionPlanta(
   if (cambios.accion_nc_qms !== undefined) columnas.accionNcQms = cambios.accion_nc_qms;
   if (cambios.tpm_umbral_advertencia_pct !== undefined) {
     columnas.tpmUmbralAdvertenciaPct = cambios.tpm_umbral_advertencia_pct;
+  }
+  if (cambios.placa_ancho_estandar_mm !== undefined) {
+    columnas.placaAnchoEstandarMm = cambios.placa_ancho_estandar_mm;
+  }
+  if (cambios.placa_alto_estandar_mm !== undefined) {
+    columnas.placaAltoEstandarMm = cambios.placa_alto_estandar_mm;
+  }
+  if (cambios.desperdicio_placa_pct !== undefined) {
+    columnas.desperdicioPlacaPct = cambios.desperdicio_placa_pct;
+  }
+  if (cambios.exigir_panol_antes_herrajes !== undefined) {
+    columnas.exigirPanolAntesHerrajes = cambios.exigir_panol_antes_herrajes;
+  }
+  if (cambios.exigir_bultos_y_nc_para_entregado !== undefined) {
+    columnas.exigirBultosYNcParaEntregado = cambios.exigir_bultos_y_nc_para_entregado;
+  }
+  if (cambios.densidad_tactil !== undefined) {
+    columnas.densidadTactil = cambios.densidad_tactil;
+  }
+  if (cambios.auto_refresco_segundos !== undefined) {
+    columnas.autoRefrescoSegundos = cambios.auto_refresco_segundos;
+  }
+  if (cambios.etiqueta_ancho_mm !== undefined) {
+    columnas.etiquetaAnchoMm = cambios.etiqueta_ancho_mm;
+  }
+  if (cambios.etiqueta_alto_mm !== undefined) {
+    columnas.etiquetaAltoMm = cambios.etiqueta_alto_mm;
+  }
+  if (cambios.copias_hoja_ruta !== undefined) {
+    columnas.copiasHojaRuta = cambios.copias_hoja_ruta;
   }
 
   const fechaActualizacion = new Date();
@@ -367,6 +480,131 @@ export function validarCambiosConfiguracion(
       };
     }
     cambios.tpm_umbral_advertencia_pct = umbral;
+  }
+
+  if ('placa_ancho_estandar_mm' in body || 'placa_alto_estandar_mm' in body) {
+    const ancho = body.placa_ancho_estandar_mm;
+    const alto = body.placa_alto_estandar_mm;
+
+    if (ancho !== undefined) {
+      if (typeof ancho !== 'number' || !Number.isInteger(ancho) || ancho < 100 || ancho > 5000) {
+        return {
+          ok: false,
+          error: 'El ancho estándar de placa debe ser un entero entre 100 y 5000 mm.',
+          status: 400,
+        };
+      }
+      cambios.placa_ancho_estandar_mm = ancho;
+    }
+
+    if (alto !== undefined) {
+      if (typeof alto !== 'number' || !Number.isInteger(alto) || alto < 100 || alto > 5000) {
+        return {
+          ok: false,
+          error: 'El alto estándar de placa debe ser un entero entre 100 y 5000 mm.',
+          status: 400,
+        };
+      }
+      cambios.placa_alto_estandar_mm = alto;
+    }
+  }
+
+  if ('desperdicio_placa_pct' in body) {
+    const desperdicio = body.desperdicio_placa_pct;
+    if (
+      typeof desperdicio !== 'number' ||
+      !Number.isInteger(desperdicio) ||
+      desperdicio < 0 ||
+      desperdicio > 50
+    ) {
+      return {
+        ok: false,
+        error: 'El desperdicio de placa debe ser un entero entre 0 y 50 por ciento.',
+        status: 400,
+      };
+    }
+    cambios.desperdicio_placa_pct = desperdicio;
+  }
+
+  if ('exigir_panol_antes_herrajes' in body) {
+    if (typeof body.exigir_panol_antes_herrajes !== 'boolean') {
+      return {
+        ok: false,
+        error: 'La exigencia de pañol antes de herrajes debe ser verdadera o falsa.',
+        status: 400,
+      };
+    }
+    cambios.exigir_panol_antes_herrajes = body.exigir_panol_antes_herrajes;
+  }
+
+  if ('exigir_bultos_y_nc_para_entregado' in body) {
+    if (typeof body.exigir_bultos_y_nc_para_entregado !== 'boolean') {
+      return {
+        ok: false,
+        error: 'La exigencia de bultos y NC para entregar debe ser verdadera o falsa.',
+        status: 400,
+      };
+    }
+    cambios.exigir_bultos_y_nc_para_entregado = body.exigir_bultos_y_nc_para_entregado;
+  }
+
+  if ('densidad_tactil' in body) {
+    const densidad = body.densidad_tactil;
+    if (typeof densidad !== 'string' || !DENSIDADES_TACTILES.includes(densidad as DensidadTactil)) {
+      return { ok: false, error: 'La densidad táctil no es válida.', status: 400 };
+    }
+    cambios.densidad_tactil = densidad as DensidadTactil;
+  }
+
+  if ('auto_refresco_segundos' in body) {
+    const refresco = body.auto_refresco_segundos;
+    if (typeof refresco !== 'number' || !Number.isInteger(refresco) || refresco < 5 || refresco > 600) {
+      return {
+        ok: false,
+        error: 'El auto-refresco debe ser un entero entre 5 y 600 segundos.',
+        status: 400,
+      };
+    }
+    cambios.auto_refresco_segundos = refresco;
+  }
+
+  if ('etiqueta_ancho_mm' in body || 'etiqueta_alto_mm' in body) {
+    const ancho = body.etiqueta_ancho_mm;
+    const alto = body.etiqueta_alto_mm;
+
+    if (ancho !== undefined) {
+      if (typeof ancho !== 'number' || !Number.isInteger(ancho) || ancho < 30 || ancho > 300) {
+        return {
+          ok: false,
+          error: 'El ancho de etiqueta debe ser un entero entre 30 y 300 mm.',
+          status: 400,
+        };
+      }
+      cambios.etiqueta_ancho_mm = ancho;
+    }
+
+    if (alto !== undefined) {
+      if (typeof alto !== 'number' || !Number.isInteger(alto) || alto < 20 || alto > 300) {
+        return {
+          ok: false,
+          error: 'El alto de etiqueta debe ser un entero entre 20 y 300 mm.',
+          status: 400,
+        };
+      }
+      cambios.etiqueta_alto_mm = alto;
+    }
+  }
+
+  if ('copias_hoja_ruta' in body) {
+    const copias = body.copias_hoja_ruta;
+    if (typeof copias !== 'number' || !Number.isInteger(copias) || copias < 1 || copias > 5) {
+      return {
+        ok: false,
+        error: 'Las copias de hoja de ruta deben ser un entero entre 1 y 5.',
+        status: 400,
+      };
+    }
+    cambios.copias_hoja_ruta = copias;
   }
 
   return { ok: true, cambios };

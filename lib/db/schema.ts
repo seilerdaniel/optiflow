@@ -171,6 +171,20 @@ export const configuracionPlanta = pgTable('configuracion_planta', {
   autocerrarOt: boolean('autocerrar_ot').notNull().default(true),
   accionNcQms: varchar('accion_nc_qms', { length: 30 }).notNull().default('alertar'),
   tpmUmbralAdvertenciaPct: integer('tpm_umbral_advertencia_pct').notNull().default(85),
+  /* Tanda 3 · Despiece, pañol y logística */
+  placaAnchoEstandarMm: integer('placa_ancho_estandar_mm').notNull().default(2440),
+  placaAltoEstandarMm: integer('placa_alto_estandar_mm').notNull().default(1830),
+  desperdicioPlacaPct: integer('desperdicio_placa_pct').notNull().default(8),
+  exigirPanolAntesHerrajes: boolean('exigir_panol_antes_herrajes').notNull().default(true),
+  exigirBultosYNcParaEntregado: boolean('exigir_bultos_y_nc_para_entregado')
+    .notNull()
+    .default(true),
+  /* Tanda 3 · Apariencia, terminal e impresión */
+  densidadTactil: varchar('densidad_tactil', { length: 20 }).notNull().default('comoda'),
+  autoRefrescoSegundos: integer('auto_refresco_segundos').notNull().default(30),
+  etiquetaAnchoMm: integer('etiqueta_ancho_mm').notNull().default(100),
+  etiquetaAltoMm: integer('etiqueta_alto_mm').notNull().default(60),
+  copiasHojaRuta: integer('copias_hoja_ruta').notNull().default(1),
   actualizadoPor: varchar('actualizado_por', { length: 120 }),
   fechaActualizacion: timestamp('fecha_actualizacion', { withTimezone: true }).notNull().defaultNow(),
 });

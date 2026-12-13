@@ -384,6 +384,10 @@ export interface ResumenPlaca {
   piezas: number;
   laqueadas: number;
   m2: number;
+  /** Superficie con el desperdicio configurado aplicado. */
+  m2_con_desperdicio: number;
+  /** Placas estándar estimadas según medida y desperdicio configurados. */
+  placas_estimadas: number;
 }
 
 /**
@@ -427,6 +431,12 @@ export interface DespieceOT {
   resumen_placas: ResumenPlaca[];
   bultos: ResumenBulto[];
   resumen: ResumenDespiece;
+  /** Parámetros usados para estimar placas y desperdicio. */
+  parametros_placas?: {
+    ancho_mm: number;
+    alto_mm: number;
+    desperdicio_pct: number;
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -791,6 +801,9 @@ export type PoliticaEtapaConcurrente = 'permitir_con_aviso' | 'bloquear';
 /** Acción automática cuando QMS registra una no conformidad. */
 export type AccionNCQms = 'alertar' | 'pausar_y_detener';
 
+/** Densidad de objetivos táctiles usada por la terminal de planta. */
+export type DensidadTactil = 'compacta' | 'comoda' | 'amplia';
+
 export interface ConfiguracionPlanta {
   nombre_planta: string;
   zona_horaria: string;
@@ -802,6 +815,20 @@ export interface ConfiguracionPlanta {
   accion_nc_qms: AccionNCQms;
   /** Porcentaje de uso del intervalo TPM a partir del cual se advierte. */
   tpm_umbral_advertencia_pct: number;
+  /* Tanda 3 · Despiece, pañol y logística */
+  placa_ancho_estandar_mm: number;
+  placa_alto_estandar_mm: number;
+  desperdicio_placa_pct: number;
+  /** Bloquea Colocación de Herrajes hasta que el pañol entregue todo. */
+  exigir_panol_antes_herrajes: boolean;
+  /** Exige bultos cargados y sin NC abiertas para marcar la OT Entregada. */
+  exigir_bultos_y_nc_para_entregado: boolean;
+  /* Tanda 3 · Apariencia, terminal e impresión */
+  densidad_tactil: DensidadTactil;
+  auto_refresco_segundos: number;
+  etiqueta_ancho_mm: number;
+  etiqueta_alto_mm: number;
+  copias_hoja_ruta: number;
   actualizado_por: string | null;
   fecha_actualizacion: string | null;
 }
@@ -817,6 +844,8 @@ export interface PermisosConfiguracion {
   sesiones: boolean;
   /** Administrador o encargado: catálogos operativos y umbral TPM. */
   catalogos: boolean;
+  /** Administrador: auditoría, diagnóstico y exportación. */
+  auditoria: boolean;
 }
 
 export interface ConfiguracionResponse {
@@ -892,4 +921,59 @@ export interface SesionesAdminResponse {
     expiradas: number;
     cerradas: number;
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* Tanda 3 · Apariencia, auditoría y estado del sistema               */
+/* ------------------------------------------------------------------ */
+
+export interface AparienciaPlanta {
+  densidad_tactil: DensidadTactil;
+  auto_refresco_segundos: number;
+}
+
+export interface EventoAuditoria {
+  id: number;
+  usuario_id: number | null;
+  usuario: string | null;
+  entidad: string;
+  entidad_id: number | null;
+  accion: string;
+  detalle: Record<string, unknown> | null;
+  creado_en: string;
+}
+
+export interface EstadoBaseDatos {
+  conectada: boolean;
+  latencia_ms: number | null;
+  error: string | null;
+}
+
+export interface EstadoSistema {
+  base_datos: EstadoBaseDatos;
+  entorno: {
+    node: string;
+    entorno: string;
+    region: string;
+    uptime_segundos: number;
+    fecha_servidor: string;
+  };
+  tablas: {
+    ordenes_trabajo: number | null;
+    no_conformidades: number | null;
+    usuarios: number | null;
+    sesiones: number | null;
+    audit_logs: number | null;
+  };
+  exportacion: {
+    formatos: string[];
+    ruta: string;
+    eventos_disponibles: number;
+  };
+}
+
+export interface AuditoriaResponse {
+  eventos: EventoAuditoria[];
+  persistido: boolean;
+  sistema: EstadoSistema;
 }

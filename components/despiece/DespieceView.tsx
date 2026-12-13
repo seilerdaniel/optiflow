@@ -334,7 +334,11 @@ export function DespieceView({ data }: { data: DespieceOT }) {
       <section id="placas" className="scroll-mt-28">
         <Panel
           title="Resumen de placas"
-          description="Agrupado por sustrato, espesor y color. La superficie incluye la cantidad de piezas."
+          description={
+            data.parametros_placas
+              ? `Agrupado por sustrato, espesor y color. Estimación con placa de ${data.parametros_placas.ancho_mm}×${data.parametros_placas.alto_mm} mm y ${data.parametros_placas.desperdicio_pct}% de desperdicio.`
+              : 'Agrupado por sustrato, espesor y color. La superficie incluye la cantidad de piezas.'
+          }
           bodyClassName="p-0"
         >
           {data.resumen_placas.length === 0 ? (
@@ -356,6 +360,8 @@ export function DespieceView({ data }: { data: DespieceOT }) {
                     <th scope="col">Piezas</th>
                     <th scope="col">Laqueadas</th>
                     <th scope="col">Superficie</th>
+                    <th scope="col">Con desperdicio</th>
+                    <th scope="col">Placas estimadas</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -368,6 +374,10 @@ export function DespieceView({ data }: { data: DespieceOT }) {
                       <td className="font-mono text-sm text-slate-300">{formatInteger(placa.piezas)}</td>
                       <td className="font-mono text-sm text-slate-300">{formatInteger(placa.laqueadas)}</td>
                       <td className="font-mono text-sm text-slate-300">{formatM2(placa.m2)}</td>
+                      <td className="font-mono text-sm text-slate-300">
+                        {formatM2(placa.m2_con_desperdicio)}
+                      </td>
+                      <td className="font-mono text-sm text-cian">{formatInteger(placa.placas_estimadas)}</td>
                     </tr>
                   ))}
                 </tbody>

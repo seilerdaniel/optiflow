@@ -17,7 +17,8 @@ export type Capacidad =
   | 'configurar_objetivos'
   | 'configurar_planta'
   | 'gestionar_usuarios'
-  | 'gestionar_sesiones';
+  | 'gestionar_sesiones'
+  | 'ver_auditoria';
 
 const CAPACIDADES: Record<RolUsuario, readonly Capacidad[]> = {
   admin: [
@@ -34,6 +35,7 @@ const CAPACIDADES: Record<RolUsuario, readonly Capacidad[]> = {
     'configurar_planta',
     'gestionar_usuarios',
     'gestionar_sesiones',
+    'ver_auditoria',
   ],
   // El encargado de planta conserva las mismas capacidades operativas que antes.
   encargado: [

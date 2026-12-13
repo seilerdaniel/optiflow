@@ -9,6 +9,7 @@ import {
 } from '@/lib/db/schema';
 import { obtenerSesionActual } from '@/lib/auth/session';
 import { tieneCapacidad } from '@/lib/auth/permisos';
+import { leerConfiguracionPlanta } from '@/lib/configuracion/planta';
 import type { DespieceOT, ResumenBulto, ResumenPlaca } from '@/types/optiflow';
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -18,7 +19,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const { id } = await params;
   const otId = Number(id);
 
-  const [[ot], modulos, piezas, herrajes] = await Promise.all([
+  const [[ot], modulos, piezas, herrajes, configPlanta] = await Promise.all([
     db.select().from(ordenesTrabajo).where(eq(ordenesTrabajo.id, otId)).limit(1),
     db
       .select()
@@ -35,6 +36,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       .from(otHerrajesLista)
       .where(eq(otHerrajesLista.otId, otId))
       .orderBy(asc(otHerrajesLista.muebleNumero), asc(otHerrajesLista.id)),
+    leerConfiguracionPlanta(),
   ]);
 
   if (!ot) return NextResponse.json({ error: 'OT no encontrada.' }, { status: 404 });
@@ -112,6 +114,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       piezas: 0,
       laqueadas: 0,
       m2: 0,
+      m2_con_desperdicio: 0,
+      placas_estimadas: 0,
     };
     curr.filas += 1;
     curr.piezas += p.cantidad;
@@ -156,6 +160,24 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     .sort((a, b) => a.numero_bulto - b.numero_bulto)
     .map(({ modsSet: _ignore, ...rest }) => rest);
 
+  const parametrosPlacas = {
+    ancho_mm: configPlanta.configuracion.placa_ancho_estandar_mm,
+    alto_mm: configPlanta.configuracion.placa_alto_estandar_mm,
+    desperdicio_pct: configPlanta.configuracion.desperdicio_placa_pct,
+  };
+  const areaPlacaM2 = (parametrosPlacas.ancho_mm * parametrosPlacas.alto_mm) / 1_000_000;
+  const factorDesperdicio = 1 + parametrosPlacas.desperdicio_pct / 100;
+
+  const resumenPlacas = Array.from(placasMap.values()).map((placa) => {
+    const m2ConDesperdicio = Math.round(placa.m2 * factorDesperdicio * 100) / 100;
+    return {
+      ...placa,
+      m2_con_desperdicio: m2ConDesperdicio,
+      placas_estimadas:
+        areaPlacaM2 > 0 ? Math.max(1, Math.ceil(m2ConDesperdicio / areaPlacaM2)) : 0,
+    };
+  });
+
   const respuesta: DespieceOT = {
     ot: {
       id: ot.id,
@@ -174,7 +196,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     modulos: modulosMapeados,
     piezas: piezasMapeadas,
     herrajes: herrajesMapeados,
-    resumen_placas: Array.from(placasMap.values()),
+    resumen_placas: resumenPlacas,
     bultos,
     resumen: {
       modulos: modulosMapeados.length,
@@ -186,6 +208,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       herrajes: herrajesMapeados.length,
       unidades_herrajes: herrajesMapeados.reduce((acc, h) => acc + h.cantidad, 0),
     },
+    parametros_placas: parametrosPlacas,
   };
 
   return NextResponse.json(respuesta);

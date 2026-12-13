@@ -5,6 +5,8 @@ import { noConformidades, ordenesTrabajo, otDespiecePiezas } from '@/lib/db/sche
 import { obtenerSesionActual } from '@/lib/auth/session';
 import { tieneCapacidad } from '@/lib/auth/permisos';
 import { obtenerOrdenesEnriquecidas } from '@/lib/flujo/servicio';
+import { leerConfiguracionPlanta } from '@/lib/configuracion/planta';
+import { registrarAuditoria } from '@/lib/configuracion/auditoria';
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const sesion = await obtenerSesionActual();
@@ -81,7 +83,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     );
   }
 
-  const [[bultosStats], ncAbiertas] = await Promise.all([
+  const [[bultosStats], ncAbiertas, configPlanta] = await Promise.all([
     db
       .select({
         totales: sql<number>`count(distinct ${otDespiecePiezas.numeroBulto})::int`,
@@ -98,17 +100,24 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
           inArray(noConformidades.estado, ['Pendiente', 'En Reproceso']),
         ),
       ),
+    leerConfiguracionPlanta(),
   ]);
 
   const bultosTotales = Number(bultosStats?.totales ?? 0);
   const bultosCargados = Number(bultosStats?.cargados ?? 0);
   const pendientes: string[] = [];
 
-  if (bultosTotales > 0 && bultosCargados < bultosTotales) {
-    pendientes.push(`Despacho: ${bultosCargados} de ${bultosTotales} bulto/s cargados`);
-  }
-  if (ncAbiertas.length > 0) {
-    pendientes.push(`${ncAbiertas.length} no conformidad/es abierta/s`);
+  const exigirControlesEntrega =
+    objetivo === 'Finalizado' ||
+    configPlanta.configuracion.exigir_bultos_y_nc_para_entregado;
+
+  if (exigirControlesEntrega) {
+    if (bultosTotales > 0 && bultosCargados < bultosTotales) {
+      pendientes.push(`Despacho: ${bultosCargados} de ${bultosTotales} bulto/s cargados`);
+    }
+    if (ncAbiertas.length > 0) {
+      pendientes.push(`${ncAbiertas.length} no conformidad/es abierta/s`);
+    }
   }
 
   if (pendientes.length > 0) {
@@ -120,6 +129,18 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     .update(ordenesTrabajo)
     .set({ estadoGeneral: objetivo, fechaActualizacion: ahora })
     .where(eq(ordenesTrabajo.id, otId));
+
+  await registrarAuditoria({
+    usuarioId: sesion.id,
+    entidad: 'orden_trabajo',
+    entidadId: otId,
+    accion: `estado:${objetivo}`,
+    detalle: {
+      estado_anterior: ot.estadoGeneral,
+      estado_nuevo: objetivo,
+      controles_entrega: exigirControlesEntrega,
+    },
+  });
 
   return NextResponse.json({
     ok: true,

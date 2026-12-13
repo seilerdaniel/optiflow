@@ -9,6 +9,7 @@ import {
   registrosTiempos,
   sectores,
 } from '@/lib/db/schema';
+import { leerConfiguracionPlanta } from '@/lib/configuracion/planta';
 import {
   evaluarHojaDeRuta,
   type OrdenFlujoContexto,
@@ -110,7 +111,7 @@ export function mapearRegistroAPI(
 
 /** Construye la lista enriquecida de OTs evaluando su hoja de ruta real. */
 export async function obtenerOrdenesEnriquecidas(filtroOtId?: number): Promise<OrdenTrabajo[]> {
-  const [listaOts, listaSectores, todosRegistros, listaMateriales, alertasAbiertas, herrajesPend, bultosStats] =
+  const [listaOts, listaSectores, todosRegistros, listaMateriales, alertasAbiertas, herrajesPend, bultosStats, configPlanta] =
     await Promise.all([
       filtroOtId
         ? db.select().from(ordenesTrabajo).where(eq(ordenesTrabajo.id, filtroOtId))
@@ -144,6 +145,7 @@ export async function obtenerOrdenesEnriquecidas(filtroOtId?: number): Promise<O
         })
         .from(otDespiecePiezas)
         .groupBy(otDespiecePiezas.otId),
+      leerConfiguracionPlanta(),
     ]);
 
   const sectoresMap = new Map(listaSectores.map((s) => [s.id, s]));
@@ -181,6 +183,7 @@ const abiertosMap = new Map<number, 'En Proceso' | 'Pausado'>();    let registro
       herrajesPendientesPanol: herrajesMap.get(ot.id) ?? 0,
       bultosTotales: bultos.totales,
       bultosCargados: bultos.cargados,
+      exigirPanolAntesHerrajes: configPlanta.configuracion.exigir_panol_antes_herrajes,
     };
 
     const hoja = evaluarHojaDeRuta(contexto, sectoresFlujo, finalizadosIds, abiertosMap);

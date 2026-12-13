@@ -9,6 +9,7 @@ import { BrandMark, ClockIcon, TerminalIcon } from '@/components/icons';
 import { ApiError, browserApi } from '@/lib/api';
 import { formatDateTime, formatInteger, plural } from '@/lib/format';
 import type {
+  AparienciaPlanta,
   CatalogosResponse,
   EstadoPlanta,
   IniciarEtapaResponse,
@@ -83,6 +84,10 @@ export function TerminalFichaje({ initialOt }: { initialOt: number | null }) {
   const [sectores, setSectores] = useState<Sector[]>([]);
   const [operarios, setOperarios] = useState<Operario[]>([]);
   const [estado, setEstado] = useState<EstadoPlanta | null>(null);
+  const [apariencia, setApariencia] = useState<AparienciaPlanta>({
+    densidad_tactil: 'comoda',
+    auto_refresco_segundos: 30,
+  });
 
   const [selectedOt, setSelectedOt] = useState(initialOt ? String(initialOt) : '');
   const [selectedSector, setSelectedSector] = useState('');
@@ -196,6 +201,31 @@ export function TerminalFichaje({ initialOt }: { initialOt: number | null }) {
       cancelled = true;
     };
   }, [reloadKey]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    browserApi<AparienciaPlanta>('/api/configuracion/apariencia')
+      .then((data) => {
+        if (!cancelled) setApariencia(data);
+      })
+      .catch(() => {
+        // Sin configuración accesible la terminal conserva la densidad y el refresco por defecto.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const segundos = Math.max(5, apariencia.auto_refresco_segundos);
+    const timer = window.setInterval(() => {
+      setReloadKey((key) => key + 1);
+    }, segundos * 1000);
+
+    return () => window.clearInterval(timer);
+  }, [apariencia.auto_refresco_segundos]);
 
   const activeOrders = useMemo(
     () => sortOrders(ordenes.filter((ot) => ot.estado_general !== 'Finalizado')),
@@ -392,7 +422,7 @@ export function TerminalFichaje({ initialOt }: { initialOt: number | null }) {
   }
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className={`flex min-h-screen flex-col terminal-densidad-${apariencia.densidad_tactil}`}>
       <header className="sticky top-0 z-30 border-b border-white/10 bg-antracita/95 backdrop-blur">
         <div className="mx-auto flex w-full max-w-[1500px] flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">

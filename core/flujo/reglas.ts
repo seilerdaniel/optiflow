@@ -23,6 +23,8 @@ export interface OrdenFlujoContexto {
   herrajesPendientesPanol: number;
   bultosTotales: number;
   bultosCargados: number;
+  /** Configuración de planta; por defecto exige el pañol (compatibilidad). */
+  exigirPanolAntesHerrajes?: boolean;
 }
 
 export interface EstadoSectorEvaluado {
@@ -149,7 +151,11 @@ export function evaluarHojaDeRuta(
     }
 
     // Regla de Pañol: Colocación de Herrajes requiere entrega de pañol completada
-    if (sector.nombreSector === SECTOR_HERRAJES && ot.herrajesPendientesPanol > 0) {
+    if (
+      ot.exigirPanolAntesHerrajes !== false &&
+      sector.nombreSector === SECTOR_HERRAJES &&
+      ot.herrajesPendientesPanol > 0
+    ) {
       motivosBloqueo.push(`Pañol pendiente (${ot.herrajesPendientesPanol} ítem/s sin entregar)`);
     }
 
@@ -217,7 +223,7 @@ export function puedePasarALogistica(
     pendientes.push('La OT tiene una No Conformidad (QMS) abierta');
   }
 
-  if (ot.herrajesPendientesPanol > 0) {
+  if (ot.exigirPanolAntesHerrajes !== false && ot.herrajesPendientesPanol > 0) {
     pendientes.push(`Pañol: ${ot.herrajesPendientesPanol} ítem/s sin entregar`);
   }
 

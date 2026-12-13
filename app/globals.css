@@ -538,3 +538,32 @@
     print-color-adjust: exact;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Tanda 3 · Densidad táctil de la terminal                            */
+/* ------------------------------------------------------------------ */
+
+.terminal-densidad-compacta .btn,
+.terminal-densidad-compacta button,
+.terminal-densidad-compacta .input,
+.terminal-densidad-compacta .select {
+  min-height: 44px;
+}
+
+.terminal-densidad-compacta .btn {
+  padding-top: 0.45rem;
+  padding-bottom: 0.45rem;
+}
+
+.terminal-densidad-amplia .btn,
+.terminal-densidad-amplia button,
+.terminal-densidad-amplia .input,
+.terminal-densidad-amplia .select {
+  min-height: 64px;
+}
+
+.terminal-densidad-amplia .btn {
+  padding-top: 0.85rem;
+  padding-bottom: 0.85rem;
+  font-size: 1.05rem;
+}
