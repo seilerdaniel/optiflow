@@ -455,7 +455,8 @@ export interface NoConformidad {
   encargado_reporta: string;
   tipo_falla: TipoFalla;
   observacion: string | null;
-  foto_url: string | null;
+  /** El listado no expone la foto; sólo indica si existe evidencia. */
+  tiene_foto: boolean;
   estado: EstadoNoConformidad;
   accion_correctiva: string | null;
   resuelto_por: string | null;

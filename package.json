@@ -8,6 +8,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
     "db:push": "drizzle-kit push",
     "db:generate": "drizzle-kit generate",
     "db:seed": "tsx lib/db/seed.ts",
@@ -50,7 +51,8 @@
     "drizzle-kit": "^0.31.11",
     "postcss": "^8.5.31",
     "tailwindcss": "^3.4.19",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
   },
   "allowScripts": {
     "esbuild@0.18.20": true,

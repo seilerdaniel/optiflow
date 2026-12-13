@@ -9,6 +9,7 @@ export type Capacidad =
   | 'editar_despiece'
   | 'gestionar_despacho'
   | 'gestionar_panol'
+  | 'registrar_nc'
   | 'resolver_nc'
   | 'configurar_tpm'
   | 'registrar_mantenimiento'
@@ -26,6 +27,7 @@ const CAPACIDADES: Record<RolUsuario, readonly Capacidad[]> = {
     'editar_despiece',
     'gestionar_despacho',
     'gestionar_panol',
+    'registrar_nc',
     'resolver_nc',
     'configurar_tpm',
     'registrar_mantenimiento',
@@ -43,6 +45,7 @@ const CAPACIDADES: Record<RolUsuario, readonly Capacidad[]> = {
     'editar_despiece',
     'gestionar_despacho',
     'gestionar_panol',
+    'registrar_nc',
     'resolver_nc',
     'configurar_tpm',
     'registrar_mantenimiento',
@@ -53,8 +56,8 @@ const CAPACIDADES: Record<RolUsuario, readonly Capacidad[]> = {
   ],
   // Oficina Técnica crea OTs y mantiene el despiece, pero no opera planta.
   oficina_tecnica: ['gestionar_ot', 'editar_despiece'],
-  // Calidad resuelve no conformidades; no edita OT ni despiece.
-  calidad: ['resolver_nc'],
+  // Calidad registra y resuelve no conformidades; no edita OT ni despiece.
+  calidad: ['registrar_nc', 'resolver_nc'],
   operario: [],
 };
 

@@ -303,12 +303,13 @@ export default async function CalidadPage({ searchParams }: CalidadPageProps) {
                       </span>
                     </td>
                     <td>
-                      {nc.foto_url ? (
+                      {nc.tiene_foto ? (
                         <a
                           className="text-xs font-medium text-cian hover:text-cyan-300"
-                          href={nc.foto_url}
+                          href={`/api/qms/no-conformidades/${nc.id}/foto`}
                           target="_blank"
                           rel="noreferrer"
+                          title="La evidencia se carga sólo al abrir el detalle"
                         >
                           Ver foto
                         </a>
