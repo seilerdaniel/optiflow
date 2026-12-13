@@ -618,6 +618,18 @@ export const seguimientoPiezas = pgTable(
     etapasEspeciales: jsonb('etapas_especiales').$type<
       Record<string, { hecho: boolean; fecha: string | null }>
     >(),
+    // --- Módulo Lustre (seguimiento granular de piezas a laquear) ---
+    lustreTerminacion: varchar('lustre_terminacion', { length: 160 }),
+    lustreAcabado: varchar('lustre_acabado', { length: 40 }),
+    lustrePoro: varchar('lustre_poro', { length: 40 }),
+    lustreProducto: varchar('lustre_producto', { length: 60 }),
+    lustreEstado: varchar('lustre_estado', { length: 20 }).notNull().default('pendiente'),
+    lustreFechaInicio: date('lustre_fecha_inicio'),
+    lustreFechaFin: date('lustre_fecha_fin'),
+    // { [claveProceso]: { hecho, fecha } } con los procesos flexibles de Lustre.
+    lustreEtapas: jsonb('lustre_etapas').$type<
+      Record<string, { hecho: boolean; fecha: string | null }>
+    >(),
     creadoPorUsuarioId: bigint('creado_por_usuario_id', { mode: 'number' }).references(
       () => usuarios.id,
       { onDelete: 'set null' },
@@ -637,6 +649,7 @@ export const seguimientoPiezas = pgTable(
     index('idx_seg_piezas_entrega').on(t.fechaEntrega),
     index('idx_seg_piezas_archivado').on(t.archivadoEn),
     index('idx_seg_piezas_especial').on(t.subproceso, t.estadoEspecial),
+    index('idx_seg_piezas_lustre').on(t.subproceso, t.lustreEstado),
   ],
 );
 

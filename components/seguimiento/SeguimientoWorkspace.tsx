@@ -10,6 +10,7 @@ import {
 import { ModalNuevaPieza, type PiezaSeguimientoItem } from './ModalNuevaPieza';
 import { ModalHistorialPieza } from './ModalHistorialPieza';
 import { EspecialesTab } from './EspecialesTab';
+import { LustreTab } from './LustreTab';
 import { SUBPROCESOS, esSectorCritico, esSubprocesoCritico } from '@/lib/seguimiento/estados';
 import { ErrorAutorizacion, fetchJson } from '@/lib/seguimiento/cliente';
 
@@ -41,7 +42,7 @@ interface Props {
     ordenesIniciales: OrdenTrabajo[];
 }
 
-type VistaActiva = 'tabla' | 'kanban' | 'ordenes' | 'especiales';
+type VistaActiva = 'tabla' | 'kanban' | 'ordenes' | 'especiales' | 'lustre';
 
 export function SeguimientoWorkspace({
     piezasIniciales,
@@ -72,7 +73,13 @@ export function SeguimientoWorkspace({
     // Permite llegar directo a la pestaña Especiales desde el Centro de Encargados.
     useEffect(() => {
         const tab = new URLSearchParams(window.location.search).get('tab');
-        if (tab === 'especiales' || tab === 'ordenes' || tab === 'kanban' || tab === 'tabla') {
+        if (
+            tab === 'especiales' ||
+            tab === 'lustre' ||
+            tab === 'ordenes' ||
+            tab === 'kanban' ||
+            tab === 'tabla'
+        ) {
             setVista(tab);
         }
     }, []);
@@ -349,6 +356,7 @@ export function SeguimientoWorkspace({
                             { id: 'kanban', label: 'Kanban Sectores' },
                             { id: 'ordenes', label: 'Completitud por OT' },
                             { id: 'especiales', label: 'Especiales' },
+                            { id: 'lustre', label: 'Lustre' },
                         ] as const
                     ).map((v) => (
                         <button
@@ -727,6 +735,16 @@ export function SeguimientoWorkspace({
             {vista === 'especiales' && (
                 <EspecialesTab
                     piezas={piezas.filter((p) => p.subproceso === 'Especiales')}
+                    operarios={operarios}
+                    ordenes={ordenes}
+                    onRefrescar={refrescarTodo}
+                />
+            )}
+
+            {/* VISTA 5: MÓDULO LUSTRE */}
+            {vista === 'lustre' && (
+                <LustreTab
+                    piezas={piezas.filter((p) => p.subproceso === 'Lustre')}
                     operarios={operarios}
                     ordenes={ordenes}
                     onRefrescar={refrescarTodo}

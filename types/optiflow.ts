@@ -650,6 +650,52 @@ export interface PiezaEspecial {
   estado_completitud?: string;
 }
 
+/* ------------------------------------------------------------------ */
+/* Módulo Lustre                                                       */
+/* ------------------------------------------------------------------ */
+
+export type EstadoLustre = 'pendiente' | 'en proceso' | 'completado';
+
+export interface EtapaLustreRegistro {
+  hecho: boolean;
+  /** Fecha YYYY-MM-DD o null. */
+  fecha: string | null;
+}
+
+/** Mapa de procesos por pieza: Lustre no exige una secuencia rígida. */
+export type EtapasLustre = Record<string, EtapaLustreRegistro>;
+
+/** Pieza del sector Lustre tal como la expone el API. */
+export interface PiezaLustre {
+  id: number;
+  ot_id: number | null;
+  numero_ot: string;
+  ot_cliente: string | null;
+  cliente_nombre: string;
+  linea_area: LineaArea | null;
+  tipo_pieza: string;
+  detalles: string | null;
+  medidas: string | null;
+  especificaciones: string | null;
+  operario_responsable_id: number | null;
+  operario_responsable_nombre: string | null;
+  fecha_registro: string;
+  fecha_entrega: string | null;
+  termino: string | null;
+  acabado: string | null;
+  poro: string | null;
+  producto: string | null;
+  estado_lustre: EstadoLustre;
+  fecha_inicio: string | null;
+  fecha_fin: string | null;
+  etapas_lustre: EtapasLustre | null;
+  sector_actual_id: number | null;
+  nombre_sector: string | null;
+  nombre_corto_sector?: string | null;
+  subproceso?: string | null;
+  estado_completitud?: string;
+}
+
 export interface SubprocesoResumenPiezas {
   subproceso: string;
   total: number;
@@ -676,6 +722,7 @@ export interface PiezasPorOT {
     subproceso: string | null;
     estado_completitud: string;
     estado_especial: string | null;
+    estado_lustre: string | null;
     nombre_sector: string | null;
     modulo_nombre: string | null;
     fecha_entrega: string | null;
@@ -753,10 +800,14 @@ export interface ResumenEncargadoResponse {
   estadisticas: EstadisticasEncargado;
   /** Piezas del subproceso Especiales (no archivadas). */
   especiales: PiezaEspecial[];
+  /** Piezas del subproceso Lustre (no archivadas). */
+  lustres: PiezaLustre[];
   /** Desglose de piezas por OT activa: subprocesos, listas y pendientes. */
   piezas_por_ot: PiezasPorOT[];
   /** Operarios del sector Especiales para asignar responsable. */
   operarios_especiales: Operario[];
+  /** Operarios del sector Lustre para asignar responsable. */
+  operarios_lustre: Operario[];
 }
 
 /* ------------------------------------------------------------------ */

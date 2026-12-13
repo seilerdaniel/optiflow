@@ -23,6 +23,10 @@ import {
   TOTAL_MAQUINAS_ESPECIALES,
   contarEtapasHechas,
 } from '@/lib/seguimiento/especiales';
+import {
+  TOTAL_ETAPAS_LUSTRE,
+  contarEtapasLustreHechas,
+} from '@/lib/seguimiento/lustre';
 import { formatDate, formatInteger, formatNumber, formatPercent, monthLabel } from '@/lib/format';
 import { toneForEstadoOT, toneForLinea } from '@/lib/status';
 import type {
@@ -645,6 +649,80 @@ export function CentroEncargadoClient({ resumen }: { resumen: ResumenEncargadoRe
         )}
       </Panel>
 
+      {/* Piezas y trabajos de Lustre */}
+      <Panel
+        title="Piezas y trabajos de Lustre"
+        description="Seguimiento granular de piezas a laquear: terminación, acabado, poro y procesos flexibles por trabajo."
+        actions={
+          <Link href="/admin/seguimiento-piezas?tab=lustre" className="btn btn-ghost min-h-9 px-3 text-xs">
+            Abrir seguimiento
+          </Link>
+        }
+        bodyClassName="p-4"
+      >
+        {data.lustres.length === 0 ? (
+          <p className="rounded-lg border border-emerald-400/20 bg-emerald-400/5 px-3 py-2 text-xs text-emerald-200">
+            No hay trabajos de Lustre activos en este momento.
+          </p>
+        ) : (
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {data.lustres.map((pieza) => {
+              const hechas = contarEtapasLustreHechas(pieza.etapas_lustre);
+              const pct = Math.round((hechas / TOTAL_ETAPAS_LUSTRE) * 100);
+              return (
+                <article
+                  key={pieza.id}
+                  className="rounded-xl border border-white/10 bg-white/[0.02] p-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-mono text-sm font-semibold text-cian">{pieza.numero_ot}</p>
+                      <p className="truncate text-xs text-slate-400">{pieza.cliente_nombre}</p>
+                    </div>
+                    <Badge tone={TONE_ESPECIAL[pieza.estado_lustre] ?? 'neutral'} dot>
+                      {pieza.estado_lustre}
+                    </Badge>
+                  </div>
+                  <p className="mt-2 truncate text-sm text-white">{pieza.tipo_pieza}</p>
+                  <div className="mt-2 grid grid-cols-2 gap-1.5 text-[11px]">
+                    <span className="text-slate-500">
+                      Responsable{' '}
+                      <span className="text-slate-200">
+                        {pieza.operario_responsable_nombre ?? 'Sin asignar'}
+                      </span>
+                    </span>
+                    <span className="text-slate-500">
+                      Entrega <span className="text-slate-200">{formatDate(pieza.fecha_entrega)}</span>
+                    </span>
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-1 text-[10px]">
+                    {pieza.termino ? <Badge tone="neutral">Tono {pieza.termino}</Badge> : null}
+                    {pieza.acabado ? <Badge tone="neutral">{pieza.acabado}</Badge> : null}
+                    {pieza.poro ? <Badge tone="neutral">Poro {pieza.poro}</Badge> : null}
+                    {pieza.producto ? <Badge tone="neutral">{pieza.producto}</Badge> : null}
+                  </div>
+                  <div className="mt-2">
+                    <div className="flex justify-between text-[10px] text-slate-400">
+                      <span>
+                        Procesos {hechas}/{TOTAL_ETAPAS_LUSTRE}
+                      </span>
+                      <span>{pct}%</span>
+                    </div>
+                    <ProgressBar value={pct} tone={pct === 100 ? 'success' : 'cian'} className="mt-1" />
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-1 text-[10px] text-slate-400">
+                    <Badge tone={pieza.linea_area === 'Cocinas' ? 'cocinas' : 'placares'}>
+                      {pieza.linea_area ?? 'Sin línea'}
+                    </Badge>
+                    {pieza.ot_cliente ? <Badge tone="neutral">OT cliente {pieza.ot_cliente}</Badge> : null}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </Panel>
+
       {/* Matriz de flujo y subflujos */}
       <Panel
         title="Matriz de flujo y subflujos por OT"
@@ -904,7 +982,7 @@ export function CentroEncargadoClient({ resumen }: { resumen: ResumenEncargadoRe
                             </span>
                           </span>
                           <span className="shrink-0 font-mono text-slate-400">
-                            {pieza.estado_especial ?? pieza.estado_completitud}
+                            {pieza.estado_lustre ?? pieza.estado_especial ?? pieza.estado_completitud}
                           </span>
                         </li>
                       ))}

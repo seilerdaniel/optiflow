@@ -44,6 +44,15 @@ export interface PiezaSeguimientoItem {
   estadoEspecial?: string;
   fechaReal?: string | null;
   etapasEspeciales?: Record<string, { hecho: boolean; fecha: string | null }> | null;
+  /* --- Módulo Lustre --- */
+  lustreTerminacion?: string | null;
+  lustreAcabado?: string | null;
+  lustrePoro?: string | null;
+  lustreProducto?: string | null;
+  lustreEstado?: string;
+  lustreFechaInicio?: string | null;
+  lustreFechaFin?: string | null;
+  lustreEtapas?: Record<string, { hecho: boolean; fecha: string | null }> | null;
 }
 
 interface Props {

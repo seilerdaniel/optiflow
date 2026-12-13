@@ -23,6 +23,7 @@ import type {
   LineaOT,
   OrdenFlujoEncargado,
   PiezaEspecial,
+  PiezaLustre,
   PiezasPorOT,
   ResumenEncargadoResponse,
   SubflujoOT,
@@ -294,6 +295,9 @@ export async function GET() {
   const sectorEspeciales = sectoresRows
     .filter((s) => s.claveEspecial === 'especiales')
     .sort((a, b) => a.ordenFlujo - b.ordenFlujo || a.id - b.id)[0];
+  const sectorLustre = sectoresRows
+    .filter((s) => s.claveEspecial === 'lustre')
+    .sort((a, b) => a.ordenFlujo - b.ordenFlujo || a.id - b.id)[0];
 
   const especiales: PiezaEspecial[] = piezasRows
     .filter((p) => p.subproceso === 'Especiales')
@@ -319,6 +323,42 @@ export async function GET() {
         estado_especial: (p.estadoEspecial as PiezaEspecial['estado_especial']) ?? 'pendiente',
         etapas_especiales:
           (p.etapasEspeciales as PiezaEspecial['etapas_especiales']) ?? null,
+        sector_actual_id: p.sectorActualId ?? null,
+        nombre_sector: sec?.nombreSector ?? null,
+        nombre_corto_sector: sec?.nombreCorto ?? null,
+        subproceso: p.subproceso ?? null,
+        estado_completitud: p.estadoCompletitud,
+      };
+    });
+
+  const lustres: PiezaLustre[] = piezasRows
+    .filter((p) => p.subproceso === 'Lustre')
+    .map((p) => {
+      const sec = p.sectorActualId ? sectorMap.get(p.sectorActualId) : undefined;
+      const resp = p.operarioResponsableId ? operarioMap.get(p.operarioResponsableId) : undefined;
+      return {
+        id: Number(p.id),
+        ot_id: p.otId ?? null,
+        numero_ot: p.numeroOt,
+        ot_cliente: p.otCliente ?? null,
+        cliente_nombre: p.clienteNombre,
+        linea_area: (p.lineaArea as LineaOT | null) ?? null,
+        tipo_pieza: p.tipoPieza,
+        detalles: p.detalles ?? null,
+        medidas: p.medidas ?? null,
+        especificaciones: p.especificaciones ?? null,
+        operario_responsable_id: p.operarioResponsableId ?? null,
+        operario_responsable_nombre: resp?.nombre ?? null,
+        fecha_registro: p.fechaRegistro,
+        fecha_entrega: p.fechaEntrega ?? null,
+        termino: p.lustreTerminacion ?? null,
+        acabado: p.lustreAcabado ?? null,
+        poro: p.lustrePoro ?? null,
+        producto: p.lustreProducto ?? null,
+        estado_lustre: (p.lustreEstado as PiezaLustre['estado_lustre']) ?? 'pendiente',
+        fecha_inicio: p.lustreFechaInicio ?? null,
+        fecha_fin: p.lustreFechaFin ?? null,
+        etapas_lustre: (p.lustreEtapas as PiezaLustre['etapas_lustre']) ?? null,
         sector_actual_id: p.sectorActualId ?? null,
         nombre_sector: sec?.nombreSector ?? null,
         nombre_corto_sector: sec?.nombreCorto ?? null,
@@ -402,6 +442,7 @@ export async function GET() {
       subproceso: p.subproceso ?? null,
       estado_completitud: p.estadoCompletitud,
       estado_especial: p.estadoEspecial ?? null,
+      estado_lustre: p.lustreEstado ?? null,
       nombre_sector: sec?.nombreSector ?? null,
       modulo_nombre: p.moduloId ? (moduloMap.get(p.moduloId) ?? null) : null,
       fecha_entrega: p.fechaEntrega ?? null,
@@ -441,6 +482,20 @@ export async function GET() {
     es_encargado: o.esEncargado,
   }));
 
+  const delSectorLustre = sectorLustre
+    ? operariosRows.filter((o) => o.sectorHabitualId === sectorLustre.id)
+    : [];
+  const operariosLustre: ResumenEncargadoResponse['operarios_lustre'] = (
+    delSectorLustre.length > 0 ? delSectorLustre : operariosRows
+  ).map((o) => ({
+    id: o.id,
+    nombre: o.nombre,
+    activo: o.activo,
+    fecha_creacion: o.fechaCreacion.toISOString(),
+    sector_habitual_id: o.sectorHabitualId ?? null,
+    es_encargado: o.esEncargado,
+  }));
+
   const respuesta: ResumenEncargadoResponse = {
     usuario: sesion,
     generado_en: hoy.toISOString(),
@@ -448,8 +503,10 @@ export async function GET() {
     ordenes_flujo: ordenesFlujo,
     estadisticas,
     especiales,
+    lustres,
     piezas_por_ot: piezasPorOt,
     operarios_especiales: operariosEspeciales,
+    operarios_lustre: operariosLustre,
   };
 
   return NextResponse.json(respuesta);

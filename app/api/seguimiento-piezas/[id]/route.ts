@@ -14,6 +14,14 @@ import {
   etapasEspecialesConDefaults,
   normalizarEstadoEspecial,
 } from '@/lib/seguimiento/especiales';
+import {
+  etapasLustreConDefaults,
+  normalizarAcabadoLustre,
+  normalizarEstadoLustre,
+  normalizarPoroLustre,
+  normalizarProductoLustre,
+} from '@/lib/seguimiento/lustre';
+import { registrarAuditoria } from '@/lib/configuracion/auditoria';
 import type { LineaArea } from '@/types/optiflow';
 
 const LINEAS_ESPECIALES: readonly LineaArea[] = ['Placares', 'Cocinas', 'Compartido', 'General'];
@@ -23,6 +31,26 @@ function estadoCompletitudDesdeEspecial(estado: 'pendiente' | 'en proceso' | 'co
   if (estado === 'en proceso') return 'En Ruta';
   return 'Pendiente';
 }
+
+function estadoCompletitudDesdeLustre(estado: 'pendiente' | 'en proceso' | 'completado'): string {
+  if (estado === 'completado') return 'Listo';
+  if (estado === 'en proceso') return 'En Ruta';
+  return 'Pendiente';
+}
+
+const CAMPOS_LUSTRE = [
+  'lustre_terminacion',
+  'termino',
+  'terminacion',
+  'acabado',
+  'poro',
+  'producto',
+  'estado_lustre',
+  'lustre_estado',
+  'fecha_inicio',
+  'fecha_fin',
+  'etapas_lustre',
+] as const;
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requerirGestion();
@@ -44,6 +72,14 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     return NextResponse.json({ error: 'JSON inválido.' }, { status: 400 });
   }
 
+  const tocaLustre = CAMPOS_LUSTRE.some((campo) => campo in body);
+  if (tocaLustre && actual.subproceso !== 'Lustre') {
+    return NextResponse.json(
+      { error: 'La pieza no pertenece al subproceso Lustre.' },
+      { status: 400 },
+    );
+  }
+
   const updates: Partial<typeof seguimientoPiezas.$inferInsert> = {
     actualizadoEn: new Date(),
   };
@@ -62,6 +98,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   if ('tipo_pieza' in body) {
     const v = limpiarTexto(body.tipo_pieza, 120);
     if (!v) return NextResponse.json({ error: 'Tipo de pieza inválido.' }, { status: 400 });
+    if (v !== actual.tipoPieza) cambios.push(`Pieza: ${actual.tipoPieza} → ${v}`);
     updates.tipoPieza = v;
   }
   if ('fecha_registro' in body) {
@@ -249,6 +286,98 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     cambios.push('Etapas de máquinas actualizadas');
   }
 
+  // --- Módulo Lustre (campos editables en cualquier momento) ---
+  if (tocaLustre) {
+    if ('lustre_terminacion' in body || 'termino' in body || 'terminacion' in body) {
+      const valor =
+        limpiarTexto(body.lustre_terminacion ?? body.termino ?? body.terminacion, 160) ?? null;
+      if (valor !== actual.lustreTerminacion) {
+        updates.lustreTerminacion = valor;
+        cambios.push(`Terminación: ${valor ?? 'sin definir'}`);
+      }
+    }
+    if ('acabado' in body) {
+      const acabado = body.acabado ? normalizarAcabadoLustre(body.acabado) : null;
+      if (body.acabado && !acabado) {
+        return NextResponse.json(
+          { error: 'Acabado inválido. Valores permitidos: brillo, satinado, mate.' },
+          { status: 400 },
+        );
+      }
+      if (acabado !== actual.lustreAcabado) {
+        updates.lustreAcabado = acabado;
+        cambios.push(`Acabado: ${acabado ?? 'sin definir'}`);
+      }
+    }
+    if ('poro' in body) {
+      const poro = body.poro ? normalizarPoroLustre(body.poro) : null;
+      if (body.poro && !poro) {
+        return NextResponse.json(
+          { error: 'Poro inválido. Valores permitidos: abierto, semiabierto, cerrado.' },
+          { status: 400 },
+        );
+      }
+      if (poro !== actual.lustrePoro) {
+        updates.lustrePoro = poro;
+        cambios.push(`Poro: ${poro ?? 'sin definir'}`);
+      }
+    }
+    if ('producto' in body) {
+      const producto = body.producto ? normalizarProductoLustre(body.producto) : null;
+      if (body.producto && !producto) {
+        return NextResponse.json(
+          { error: 'Producto inválido. Valores permitidos: laca, poliuretano, otro.' },
+          { status: 400 },
+        );
+      }
+      if (producto !== actual.lustreProducto) {
+        updates.lustreProducto = producto;
+        cambios.push(`Producto: ${producto ?? 'sin definir'}`);
+      }
+    }
+    let nuevoEstadoLustre = actual.lustreEstado;
+    if ('estado_lustre' in body || 'lustre_estado' in body) {
+      const estado = normalizarEstadoLustre(body.estado_lustre ?? body.lustre_estado);
+      if (!estado) {
+        return NextResponse.json(
+          { error: 'Estado inválido. Valores permitidos: pendiente, en proceso, completado.' },
+          { status: 400 },
+        );
+      }
+      nuevoEstadoLustre = estado;
+      if (estado !== actual.lustreEstado) {
+        updates.lustreEstado = estado;
+        updates.estadoCompletitud = estadoCompletitudDesdeLustre(estado);
+        cambios.push(`Estado Lustre: ${actual.lustreEstado} → ${estado}`);
+      }
+    }
+    if ('fecha_inicio' in body) {
+      const fecha = limpiarTexto(body.fecha_inicio, 20);
+      if (fecha !== actual.lustreFechaInicio) {
+        updates.lustreFechaInicio = fecha;
+        cambios.push(`Inicio Lustre: ${fecha ?? 'sin fecha'}`);
+      }
+    }
+    if ('fecha_fin' in body) {
+      const fecha = limpiarTexto(body.fecha_fin, 20);
+      if (fecha !== actual.lustreFechaFin) {
+        updates.lustreFechaFin = fecha;
+        updates.fechaReal = fecha;
+        cambios.push(`Fin Lustre: ${fecha ?? 'sin fecha'}`);
+      }
+    }
+    // Al completar sin fecha fin explícita, se registra el día de hoy.
+    if (nuevoEstadoLustre === 'completado' && !updates.lustreFechaFin && !actual.lustreFechaFin) {
+      const hoy = new Date().toISOString().slice(0, 10);
+      updates.lustreFechaFin = hoy;
+      updates.fechaReal = hoy;
+    }
+    if ('etapas_lustre' in body) {
+      updates.lustreEtapas = etapasLustreConDefaults(body.etapas_lustre);
+      cambios.push('Procesos de Lustre actualizados');
+    }
+  }
+
   const [editada] = await db
     .update(seguimientoPiezas)
     .set(updates)
@@ -264,6 +393,16 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       tipoEvento: 'actualizacion',
       detalleCambio: cambios.join(' · '),
       usuarioNombre: auth.sesion.nombre,
+    });
+  }
+
+  if (actual.subproceso === 'Lustre' && cambios.length > 0) {
+    await registrarAuditoria({
+      usuarioId: auth.sesion.id,
+      entidad: 'seguimiento_piezas',
+      entidadId: piezaId,
+      accion: 'lustre:actualizar',
+      detalle: { cambios: cambios.join(' · ') },
     });
   }
 
@@ -309,6 +448,16 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
     detalleCambio: 'Pieza archivada (baja lógica, historial conservado)',
     usuarioNombre: auth.sesion.nombre,
   });
+
+  if (actual.subproceso === 'Lustre') {
+    await registrarAuditoria({
+      usuarioId: auth.sesion.id,
+      entidad: 'seguimiento_piezas',
+      entidadId: piezaId,
+      accion: 'lustre:archivar',
+      detalle: { numero_ot: actual.numeroOt, tipo_pieza: actual.tipoPieza },
+    });
+  }
 
   return NextResponse.json({ ok: true, id: piezaId, archivada: true });
 }

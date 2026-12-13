@@ -13,7 +13,9 @@
     "db:seed": "tsx lib/db/seed.ts",
     "crear-encargado": "tsx scripts/crear-encargado.ts",
     "seed:especiales": "tsx scripts/seed-especiales.ts",
+    "seed:lustre": "tsx scripts/seed-lustre.ts",
     "migrar:especiales": "tsx scripts/aplicar-migracion-especiales.ts",
+    "migrar:lustre": "tsx scripts/aplicar-migracion-lustre.ts",
     "migrar:configuracion": "tsx scripts/aplicar-migracion-configuracion.ts",
     "db:studio": "drizzle-kit studio"
   },
