@@ -15,8 +15,10 @@
     "crear-encargado": "tsx scripts/crear-encargado.ts",
     "seed:especiales": "tsx scripts/seed-especiales.ts",
     "seed:lustre": "tsx scripts/seed-lustre.ts",
+    "seed:muro-especiales": "tsx scripts/seed-muro-especiales.ts",
     "migrar:especiales": "tsx scripts/aplicar-migracion-especiales.ts",
     "migrar:lustre": "tsx scripts/aplicar-migracion-lustre.ts",
+    "migrar:muro-especiales": "tsx scripts/aplicar-migracion-muro-especiales.ts",
     "migrar:configuracion": "tsx scripts/aplicar-migracion-configuracion.ts",
     "db:studio": "drizzle-kit studio"
   },

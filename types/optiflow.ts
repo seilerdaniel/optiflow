@@ -1029,3 +1029,159 @@ export interface AuditoriaResponse {
   persistido: boolean;
   sistema: EstadoSistema;
 }
+
+/* ------------------------------------------------------------------ */
+/* Muro y Control de Calidad · Especiales                              */
+/* ------------------------------------------------------------------ */
+
+export type LineaMuro = 'Cocinas' | 'Placares';
+
+export type EstadoMuro = 'Pendiente' | 'En Proceso' | 'Completado';
+
+export type TipoLustreMuro = 'Ninguno' | 'Laqueado' | 'Enchapado';
+
+export type EnchapadoOrigenMuro = 'Fabrica' | 'Tercerizado';
+
+export type MotivoReprocesoMuro =
+  | 'No se corto'
+  | 'Se uso para otro cliente'
+  | 'Danada'
+  | 'Error medida'
+  | 'Tercerizado';
+
+export type EstadoReprocesoMuro = 'Abierto' | 'En Reposicion' | 'Resuelto';
+
+/** Claves estables de las máquinas del sector Especiales. */
+export type ClaveEtapaMuro =
+  | 'sierra_garlopa'
+  | 'cepillo'
+  | 'escuadradora'
+  | 'tupi'
+  | 'pantografo'
+  | 'lijado'
+  | 'armado'
+  | 'pegado';
+
+export interface EtapaMuro {
+  id: number;
+  item_id: number;
+  etapa: ClaveEtapaMuro;
+  etapa_nombre: string;
+  aplicada: boolean;
+  completada: boolean;
+  fecha_inicio: string | null;
+  fecha_fin: string | null;
+  fecha_real: string | null;
+  operario_id: number | null;
+  operario_nombre: string | null;
+  observacion: string | null;
+}
+
+export interface ItemMuroEspecial {
+  id: number;
+  ot_id: number | null;
+  numero_ot: string | null;
+  ot_cliente: string | null;
+  cliente_nombre: string;
+  linea: LineaMuro;
+  /** Fecha YYYY-MM-DD. */
+  fecha_ingreso_especiales: string;
+  fecha_limite_entrega: string | null;
+  fecha_real_entrega: string | null;
+  tipo_pieza: string;
+  cantidad: number;
+  detalles: string | null;
+  medidas: string | null;
+  especificaciones: string | null;
+  lleva_lustre: boolean;
+  tipo_lustre: TipoLustreMuro;
+  lleva_led: boolean;
+  detalle_led: string | null;
+  enchapado_origen: EnchapadoOrigenMuro;
+  enchapador_nombre: string | null;
+  estado_muro: EstadoMuro;
+  encargado_id: number | null;
+  encargado_nombre: string | null;
+  operario_responsable_id: number | null;
+  operario_responsable_nombre: string | null;
+  activo: boolean;
+  etapas: EtapaMuro[];
+  etapas_aplicadas: number;
+  etapas_completadas: number;
+  creado_en: string;
+  actualizado_en: string;
+}
+
+export interface ReprocesoMuro {
+  id: number;
+  item_id: number | null;
+  ot_id: number | null;
+  numero_ot: string | null;
+  cliente_nombre: string | null;
+  pieza_afectada: string;
+  cantidad_afectada: number;
+  motivo: MotivoReprocesoMuro;
+  detalle_motivo: string | null;
+  estado_resolucion: EstadoReprocesoMuro;
+  fecha_registro: string;
+  fecha_resolucion: string | null;
+  creado_en: string;
+  actualizado_en: string;
+}
+
+export interface SeguridadMuro {
+  id: number;
+  sector_nombre: string;
+  dias_sin_accidentes: number;
+  fecha_inicio_racha: string | null;
+  ultimo_incidente_fecha: string | null;
+  maquinas_riesgo: string | null;
+  notas_seguridad: string | null;
+  actualizado_por: string | null;
+  fecha_actualizacion: string;
+}
+
+export interface MuroEspecialesResumen {
+  total: number;
+  pendientes: number;
+  en_proceso: number;
+  completados: number;
+  con_lustre: number;
+  con_led: number;
+  vencidos: number;
+  reprocesos_abiertos: number;
+}
+
+export interface OperarioMuroResumen {
+  id: number;
+  nombre: string;
+  es_encargado: boolean;
+}
+
+export interface OrdenMuroResumen {
+  id: number;
+  numero_ot: string;
+  cliente: string;
+  linea_area: LineaOT;
+}
+
+export interface MuroEspecialesResponse {
+  total: number;
+  items: ItemMuroEspecial[];
+  reprocesos: ReprocesoMuro[];
+  seguridad: SeguridadMuro | null;
+  resumen: MuroEspecialesResumen;
+  operarios: OperarioMuroResumen[];
+  ordenes: OrdenMuroResumen[];
+  filtros: {
+    linea: LineaMuro | null;
+    estado: EstadoMuro | null;
+    lleva_lustre: boolean | null;
+    tipo_lustre: TipoLustreMuro | null;
+    lleva_led: boolean | null;
+    enchapado_origen: EnchapadoOrigenMuro | null;
+    ot: string | null;
+    q: string | null;
+  };
+  generado_en: string;
+}

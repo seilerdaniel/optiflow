@@ -3,7 +3,7 @@ import Link from 'next/link';
 
 import { CentroEncargadoClient } from '@/components/encargados/CentroEncargadoClient';
 import { ApiErrorPanel, AuthRequiredPanel } from '@/components/EmptyState';
-import { TerminalIcon } from '@/components/icons';
+import { QualityIcon, TerminalIcon } from '@/components/icons';
 import { PageHeader } from '@/components/PageHeader';
 import { isAuthError, safeServerFetch } from '@/lib/api-server';
 import type { ResumenEncargadoResponse } from '@/types/optiflow';
@@ -20,10 +20,16 @@ export default async function CentroEncargadoPage() {
       title="Centro de Encargados"
       description="Una sola vista diaria para revisar el avance de cada OT, los subflujos especiales, la meta de metros cortados y el estado operativo de planta."
       actions={
-        <Link className="btn btn-primary" href="/terminal">
-          <TerminalIcon className="h-4 w-4" />
-          Abrir terminal
-        </Link>
+        <>
+          <Link className="btn btn-ghost" href="/admin/muro-especiales">
+            <QualityIcon className="h-4 w-4" />
+            Muro Especiales
+          </Link>
+          <Link className="btn btn-primary" href="/terminal">
+            <TerminalIcon className="h-4 w-4" />
+            Abrir terminal
+          </Link>
+        </>
       }
     />
   );

@@ -1,11 +1,13 @@
 import 'dotenv/config';
 import crypto from 'node:crypto';
+import { asc, eq } from 'drizzle-orm';
 import { db, pool } from './index';
 import {
   sectores,
   operarios,
   usuarios,
   objetivosProduccion,
+  muroEspecialesSeguridad,
 } from './schema';
 
 function normalizar(texto: string): string {
@@ -20,6 +22,87 @@ function crearHashPassword(password: string) {
   const salt = crypto.randomBytes(16).toString('hex');
   const hash = crypto.scryptSync(password, salt, 64).toString('hex');
   return { salt, hash };
+}
+
+const EQUIPO_MURO_ESPECIALES = [
+  'Mario',
+  'Polaco',
+  'Diego',
+  'Gabriel',
+  'Ariel',
+  'Mauro',
+  'Matías',
+  'Guille',
+  'Walter',
+  'El gringo',
+] as const;
+
+const ENCARGADO_MURO_ESPECIALES = 'Pablo';
+
+/**
+ * Garantiza el equipo del Muro de Especiales y la fila única de la Cruz de
+ * Seguridad. Es idempotente: usa `nombre_norm` para no duplicar "Matías" y
+ * sólo inserta la seguridad si todavía no existe.
+ */
+export async function sembrarEquipoMuroEspeciales(): Promise<void> {
+  const [sectorEspeciales] = await db
+    .select()
+    .from(sectores)
+    .where(eq(sectores.claveEspecial, 'especiales'))
+    .orderBy(asc(sectores.ordenFlujo), asc(sectores.id))
+    .limit(1);
+
+  if (!sectorEspeciales) {
+    console.warn('[!] Sin sector clave_especial = "especiales": no se sembró el equipo del Muro.');
+    return;
+  }
+
+  const upsert = async (nombre: string, esEncargado: boolean) => {
+    await db
+      .insert(operarios)
+      .values({
+        nombre,
+        nombreNorm: normalizar(nombre),
+        sectorHabitualId: sectorEspeciales.id,
+        esEncargado,
+        activo: true,
+      })
+      .onConflictDoUpdate({
+        target: operarios.nombreNorm,
+        set: {
+          nombre,
+          sectorHabitualId: sectorEspeciales.id,
+          esEncargado,
+          activo: true,
+        },
+      });
+  };
+
+  for (const nombre of EQUIPO_MURO_ESPECIALES) {
+    await upsert(nombre, false);
+  }
+  await upsert(ENCARGADO_MURO_ESPECIALES, true);
+
+  await db
+    .update(sectores)
+    .set({ operariosSugeridos: EQUIPO_MURO_ESPECIALES.join(', ') })
+    .where(eq(sectores.id, sectorEspeciales.id));
+
+  await db
+    .insert(muroEspecialesSeguridad)
+    .values({
+      sectorNombre: 'Especiales',
+      diasSinAccidentes: 0,
+      maquinasRiesgo:
+        'Sierra Garlopa, Cepillo, Escuadradora, Tupí, Pantógrafo, Lijado, Armado, Pegado',
+      notasSeguridad:
+        'Cruz de Seguridad del sector Especiales. Registrar incidentes y mantener actualizada la racha.',
+    })
+    .onConflictDoNothing({ target: muroEspecialesSeguridad.sectorNombre });
+
+  console.log(
+    `[✓] Equipo del Muro de Especiales: ${EQUIPO_MURO_ESPECIALES.length} operarios + ${ENCARGADO_MURO_ESPECIALES} (encargado).`,
+  );
 }
 
 /**
@@ -130,7 +213,10 @@ export async function ejecutarSeed() {
       });
   }
 
-  // 2. Usuario Administrador por defecto (si no existe)
+  // 3. Equipo del Muro de Especiales + Cruz de Seguridad (idempotente).
+  await sembrarEquipoMuroEspeciales();
+
+  // 4. Usuario Administrador por defecto (si no existe)
   const adminPass = process.env.OPTIFLOW_ADMIN_PASSWORD || '1369ringo';
   const { salt, hash } = crearHashPassword(adminPass);
 
@@ -147,7 +233,7 @@ export async function ejecutarSeed() {
     })
     .onConflictDoNothing({ target: usuarios.usuario });
 
-  // 3. Objetivo mensual vigente (2026-11)
+  // 5. Objetivo mensual vigente (2026-11)
   const periodoActual = new Date().toISOString().slice(0, 7);
   await db
     .insert(objetivosProduccion)

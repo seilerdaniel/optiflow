@@ -677,6 +677,180 @@ export const seguimientoPiezasHistorial = pgTable(
   (t) => [index('idx_seg_hist_pieza').on(t.piezaId, t.creadoEn)],
 );
 
-function bigserial(arg0: string, arg1: { mode: 'number' | 'bigint' }) {
+/* ------------------------------------------------------------------ */
+/* 9. Muro y Control de Calidad · Especiales                           */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Ítem del Muro de Especiales. Es la unidad que el encargado ve en el tablero:
+ * una pieza o conjunto a medida, con su OT opcional, lustre, LED y enchapado.
+ * Las etapas de máquinas viven en `muro_especiales_etapas` porque no son
+ * secuenciales: cada pieza sólo aplica las que necesita.
+ */
+export const muroEspecialesItems = pgTable(
+  'muro_especiales_items',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    otId: bigint('ot_id', { mode: 'number' }).references(() => ordenesTrabajo.id, {
+      onDelete: 'set null',
+    }),
+    numeroOt: varchar('numero_ot', { length: 60 }),
+    otCliente: varchar('ot_cliente', { length: 60 }),
+    clienteNombre: varchar('cliente_nombre', { length: 160 }).notNull(),
+    linea: varchar('linea', { length: 20 }).notNull().default('Placares'),
+    fechaIngresoEspeciales: date('fecha_ingreso_especiales').notNull().default(sql`CURRENT_DATE`),
+    fechaLimiteEntrega: date('fecha_limite_entrega'),
+    fechaRealEntrega: date('fecha_real_entrega'),
+    tipoPieza: varchar('tipo_pieza', { length: 160 }).notNull(),
+    cantidad: integer('cantidad').notNull().default(1),
+    detalles: text('detalles'),
+    medidas: varchar('medidas', { length: 160 }),
+    especificaciones: text('especificaciones'),
+    llevaLustre: boolean('lleva_lustre').notNull().default(false),
+    tipoLustre: varchar('tipo_lustre', { length: 20 }).notNull().default('Ninguno'),
+    llevaLed: boolean('lleva_led').notNull().default(false),
+    detalleLed: varchar('detalle_led', { length: 200 }),
+    enchapadoOrigen: varchar('enchapado_origen', { length: 20 })
+      .notNull()
+      .default('Fabrica'),
+    enchapadorNombre: varchar('enchapador_nombre', { length: 120 }),
+    estadoMuro: varchar('estado_muro', { length: 20 }).notNull().default('Pendiente'),
+    encargadoId: bigint('encargado_id', { mode: 'number' }).references(() => operarios.id, {
+      onDelete: 'set null',
+    }),
+    operarioResponsableId: bigint('operario_responsable_id', { mode: 'number' }).references(
+      () => operarios.id,
+      { onDelete: 'set null' },
+    ),
+    activo: boolean('activo').notNull().default(true),
+    creadoPorUsuarioId: bigint('creado_por_usuario_id', { mode: 'number' }).references(
+      () => usuarios.id,
+      { onDelete: 'set null' },
+    ),
+    archivadoPorUsuarioId: bigint('archivado_por_usuario_id', { mode: 'number' }).references(
+      () => usuarios.id,
+      { onDelete: 'set null' },
+    ),
+    creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
+    actualizadoEn: timestamp('actualizado_en', { withTimezone: true }).notNull().defaultNow(),
+    archivadoEn: timestamp('archivado_en', { withTimezone: true }),
+  },
+  (t) => [
+    index('idx_muro_items_linea_estado').on(t.linea, t.estadoMuro),
+    index('idx_muro_items_ot').on(t.numeroOt),
+    index('idx_muro_items_activo').on(t.activo, t.archivadoEn),
+    index('idx_muro_items_entrega').on(t.fechaLimiteEntrega),
+  ],
+);
+
+export const muroEspecialesEtapas = pgTable(
+  'muro_especiales_etapas',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    itemId: bigint('item_id', { mode: 'number' })
+      .notNull()
+      .references(() => muroEspecialesItems.id, { onDelete: 'cascade' }),
+    /** Clave estable de la máquina: sierra_garlopa, cepillo, tupi, etc. */
+    etapa: varchar('etapa', { length: 40 }).notNull(),
+    aplicada: boolean('aplicada').notNull().default(false),
+    completada: boolean('completada').notNull().default(false),
+    fechaInicio: date('fecha_inicio'),
+    fechaFin: date('fecha_fin'),
+    fechaReal: date('fecha_real'),
+    operarioId: bigint('operario_id', { mode: 'number' }).references(() => operarios.id, {
+      onDelete: 'set null',
+    }),
+    observacion: text('observacion'),
+    creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
+    actualizadoEn: timestamp('actualizado_en', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('uq_muro_item_etapa').on(t.itemId, t.etapa),
+    index('idx_muro_etapas_item').on(t.itemId),
+  ],
+);
+
+export const muroEspecialesReprocesos = pgTable(
+  'muro_especiales_reprocesos',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    itemId: bigint('item_id', { mode: 'number' }).references(() => muroEspecialesItems.id, {
+      onDelete: 'set null',
+    }),
+    otId: bigint('ot_id', { mode: 'number' }).references(() => ordenesTrabajo.id, {
+      onDelete: 'set null',
+    }),
+    numeroOt: varchar('numero_ot', { length: 60 }),
+    clienteNombre: varchar('cliente_nombre', { length: 160 }),
+    piezaAfectada: varchar('pieza_afectada', { length: 160 }).notNull(),
+    cantidadAfectada: integer('cantidad_afectada').notNull().default(1),
+    motivo: varchar('motivo', { length: 40 }).notNull(),
+    detalleMotivo: text('detalle_motivo'),
+    estadoResolucion: varchar('estado_resolucion', { length: 20 })
+      .notNull()
+      .default('Abierto'),
+    fechaRegistro: date('fecha_registro').notNull().default(sql`CURRENT_DATE`),
+    fechaResolucion: date('fecha_resolucion'),
+    creadoPorUsuarioId: bigint('creado_por_usuario_id', { mode: 'number' }).references(
+      () => usuarios.id,
+      { onDelete: 'set null' },
+    ),
+    creadoEn: timestamp('creado_en', { withTimezone: true }).notNull().defaultNow(),
+    actualizadoEn: timestamp('actualizado_en', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('idx_muro_reprocesos_estado').on(t.estadoResolucion, t.fechaRegistro),
+    index('idx_muro_reprocesos_item').on(t.itemId),
+  ],
+);
+
+export const muroEspecialesSeguridad = pgTable(
+  'muro_especiales_seguridad',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    sectorNombre: varchar('sector_nombre', { length: 60 }).notNull().unique(),
+    diasSinAccidentes: integer('dias_sin_accidentes').notNull().default(0),
+    fechaInicioRacha: date('fecha_inicio_racha'),
+    ultimoIncidenteFecha: date('ultimo_incidente_fecha'),
+    /** Máquinas críticas separadas por coma. */
+    maquinasRiesgo: text('maquinas_riesgo'),
+    notasSeguridad: text('notas_seguridad'),
+    actualizadoPor: varchar('actualizado_por', { length: 120 }),
+    fechaActualizacion: timestamp('fecha_actualizacion', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [uniqueIndex('uq_muro_seguridad_sector').on(t.sectorNombre)],
+);
+
+export const muroEspecialesItemsRelations = relations(muroEspecialesItems, ({ one, many }) => ({
+  ot: one(ordenesTrabajo, {
+    fields: [muroEspecialesItems.otId],
+    references: [ordenesTrabajo.id],
+  }),
+  encargado: one(operarios, {
+    fields: [muroEspecialesItems.encargadoId],
+    references: [operarios.id],
+  }),
+  operarioResponsable: one(operarios, {
+    fields: [muroEspecialesItems.operarioResponsableId],
+    references: [operarios.id],
+  }),
+  etapas: many(muroEspecialesEtapas),
+  reprocesos: many(muroEspecialesReprocesos),
+}));
+
+export const muroEspecialesEtapasRelations = relations(muroEspecialesEtapas, ({ one }) => ({
+  item: one(muroEspecialesItems, {
+    fields: [muroEspecialesEtapas.itemId],
+    references: [muroEspecialesItems.id],
+  }),
+  operario: one(operarios, {
+    fields: [muroEspecialesEtapas.operarioId],
+    references: [operarios.id],
+  }),
+}));
+
+function bigserial<TMode extends 'number' | 'bigint'>(arg0: string, arg1: { mode: TMode }) {
   return pgBigserial(arg0, arg1);
 }

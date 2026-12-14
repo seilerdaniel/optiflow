@@ -72,6 +72,12 @@ export const navSections: NavSection[] = [
         description: 'Seguimiento del avance de piezas en producción.',
         icon: DespieceIcon,
         badgeKey: 'seguimiento_pendientes',
+      },
+      {
+        label: 'Muro Especiales',
+        href: '/admin/muro-especiales',
+        description: 'Muro, máquinas, reprocesos y Cruz de Seguridad del sector Especiales.',
+        icon: QualityIcon,
       }
     ],
   },
