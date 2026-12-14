@@ -22,7 +22,7 @@ const ANCHOS: Record<NonNullable<ModalMuroProps['size']>, string> = {
 
 /**
  * Modal accesible: cierra con Escape, bloquea el scroll del fondo, enfoca el
- * diálogo y expone `role="dialog"` + `aria-modal`.
+ * diálogo al abrirse y expone `role="dialog"` + `aria-modal`.
  */
 export function ModalMuro({
   open,
@@ -34,6 +34,11 @@ export function ModalMuro({
   size = 'lg',
 }: ModalMuroProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) return;
@@ -43,7 +48,7 @@ export function ModalMuro({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        onClose();
+        onCloseRef.current();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -53,16 +58,15 @@ export function ModalMuro({
       window.removeEventListener('keydown', onKeyDown);
       document.body.style.overflow = previousOverflow;
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/75 p-4 backdrop-blur-sm">
-      <button
-        type="button"
+      <div
+        aria-hidden="true"
         className="fixed inset-0 h-full w-full cursor-default"
-        aria-label="Cerrar modal"
         onClick={onClose}
       />
       <div

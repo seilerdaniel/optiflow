@@ -35,7 +35,6 @@ interface EtapaForm {
 export interface FormItemMuro {
   id: number | null;
   numeroOt: string;
-  otCliente: string;
   clienteNombre: string;
   linea: LineaMuro;
   fechaIngresoEspeciales: string;
@@ -79,7 +78,6 @@ export function formVacio(): FormItemMuro {
   return {
     id: null,
     numeroOt: '',
-    otCliente: '',
     clienteNombre: '',
     linea: 'Placares',
     fechaIngresoEspeciales: hoyLocal(),
@@ -122,7 +120,6 @@ export function formDesdeItem(item: ItemMuroEspecial): FormItemMuro {
   return {
     id: item.id,
     numeroOt: item.numero_ot ?? '',
-    otCliente: item.ot_cliente ?? '',
     clienteNombre: item.cliente_nombre,
     linea: item.linea,
     fechaIngresoEspeciales: item.fecha_ingreso_especiales,
@@ -210,10 +207,9 @@ export function ItemFormModal({
       numeroOt,
       ...(ot
         ? {
-            clienteNombre: form.clienteNombre || ot.cliente,
-            linea: ot.linea_area === 'Cocinas' ? 'Cocinas' : 'Placares',
-            otCliente: form.otCliente || ot.cliente,
-          }
+          clienteNombre: form.clienteNombre || ot.cliente,
+          linea: ot.linea_area === 'Cocinas' ? 'Cocinas' : 'Placares'
+        }
         : {}),
     });
   }
@@ -230,7 +226,6 @@ export function ItemFormModal({
 
     const body = {
       numero_ot: form.numeroOt.trim() || null,
-      ot_cliente: form.otCliente.trim() || null,
       cliente_nombre: form.clienteNombre.trim(),
       linea: form.linea,
       fecha_ingreso_especiales: form.fechaIngresoEspeciales || hoyISO(),
@@ -320,15 +315,6 @@ export function ItemFormModal({
               </option>
             ))}
           </datalist>
-        </label>
-
-        <label className="block">
-          <span className="label">OT del cliente</span>
-          <input
-            value={form.otCliente}
-            onChange={(event) => actualizar('otCliente', event.target.value)}
-            className="input mt-1.5"
-          />
         </label>
 
         <label className="block">
@@ -578,77 +564,82 @@ export function ItemFormModal({
             return (
               <div
                 key={etapa.clave}
-                className="grid gap-2 rounded-lg border border-white/10 bg-white/[0.02] p-2.5 sm:grid-cols-[130px_repeat(3,minmax(0,1fr))_140px]"
+                className="space-y-2 rounded-lg border border-white/10 bg-white/[0.02] p-2.5"
               >
-                <div className="flex items-center gap-3">
-                  <label className="flex items-center gap-1.5 text-[11px] text-slate-400">
-                    <input
-                      type="checkbox"
-                      checked={fila.aplicada}
-                      onChange={(event) =>
-                        actualizarEtapa(etapa.clave, {
-                          aplicada: event.target.checked,
-                          completada: event.target.checked ? fila.completada : false,
-                        })
-                      }
-                      className="h-3.5 w-3.5 accent-cyan-400"
-                    />
-                    Aplica
-                  </label>
-                  <label className="flex items-center gap-1.5 text-[11px] text-slate-400">
-                    <input
-                      type="checkbox"
-                      checked={fila.completada}
-                      onChange={(event) =>
-                        actualizarEtapa(etapa.clave, {
-                          completada: event.target.checked,
-                          aplicada: event.target.checked ? true : fila.aplicada,
-                          fechaReal:
-                            event.target.checked && !fila.fechaReal
-                              ? hoyISO()
-                              : fila.fechaReal,
-                        })
-                      }
-                      className="h-3.5 w-3.5 accent-emerald-400"
-                    />
-                    Hecha
-                  </label>
-                  <span className="text-xs font-medium text-slate-200">{etapa.nombre}</span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-100">{etapa.nombre}</span>
+                  <div className="flex items-center gap-4">
+                    <label className="flex items-center gap-1.5 text-[11px] text-slate-300">
+                      <input
+                        type="checkbox"
+                        checked={fila.aplicada}
+                        onChange={(event) =>
+                          actualizarEtapa(etapa.clave, {
+                            aplicada: event.target.checked,
+                            completada: event.target.checked ? fila.completada : false,
+                          })
+                        }
+                        className="h-3.5 w-3.5 accent-cyan-400"
+                      />
+                      Aplica
+                    </label>
+                    <label className="flex items-center gap-1.5 text-[11px] text-slate-300">
+                      <input
+                        type="checkbox"
+                        checked={fila.completada}
+                        onChange={(event) =>
+                          actualizarEtapa(etapa.clave, {
+                            completada: event.target.checked,
+                            aplicada: event.target.checked ? true : fila.aplicada,
+                            fechaReal:
+                              event.target.checked && !fila.fechaReal
+                                ? hoyISO()
+                                : fila.fechaReal,
+                          })
+                        }
+                        className="h-3.5 w-3.5 accent-emerald-400"
+                      />
+                      Hecha
+                    </label>
+                  </div>
                 </div>
-                <input
-                  type="date"
-                  aria-label={`Inicio ${etapa.nombre}`}
-                  value={fila.fechaInicio}
-                  onChange={(event) => actualizarEtapa(etapa.clave, { fechaInicio: event.target.value })}
-                  className="input py-1 text-[11px]"
-                />
-                <input
-                  type="date"
-                  aria-label={`Fin ${etapa.nombre}`}
-                  value={fila.fechaFin}
-                  onChange={(event) => actualizarEtapa(etapa.clave, { fechaFin: event.target.value })}
-                  className="input py-1 text-[11px]"
-                />
-                <input
-                  type="date"
-                  aria-label={`Real ${etapa.nombre}`}
-                  value={fila.fechaReal}
-                  onChange={(event) => actualizarEtapa(etapa.clave, { fechaReal: event.target.value })}
-                  className="input py-1 text-[11px]"
-                />
-                <select
-                  aria-label={`Operario ${etapa.nombre}`}
-                  value={fila.operarioId}
-                  onChange={(event) => actualizarEtapa(etapa.clave, { operarioId: event.target.value })}
-                  className="select py-1 text-[11px]"
-                >
-                  <option value="">Operario</option>
-                  {operarios.map((operario) => (
-                    <option key={operario.id} value={operario.id}>
-                      {operario.nombre}
-                    </option>
-                  ))}
-                </select>
+
+                <div className="grid gap-2 sm:grid-cols-4">
+                  <input
+                    type="date"
+                    aria-label={`Inicio ${etapa.nombre}`}
+                    value={fila.fechaInicio}
+                    onChange={(event) => actualizarEtapa(etapa.clave, { fechaInicio: event.target.value })}
+                    className="input py-1 text-[11px]"
+                  />
+                  <input
+                    type="date"
+                    aria-label={`Fin ${etapa.nombre}`}
+                    value={fila.fechaFin}
+                    onChange={(event) => actualizarEtapa(etapa.clave, { fechaFin: event.target.value })}
+                    className="input py-1 text-[11px]"
+                  />
+                  <input
+                    type="date"
+                    aria-label={`Real ${etapa.nombre}`}
+                    value={fila.fechaReal}
+                    onChange={(event) => actualizarEtapa(etapa.clave, { fechaReal: event.target.value })}
+                    className="input py-1 text-[11px]"
+                  />
+                  <select
+                    aria-label={`Operario ${etapa.nombre}`}
+                    value={fila.operarioId}
+                    onChange={(event) => actualizarEtapa(etapa.clave, { operarioId: event.target.value })}
+                    className="select py-1 text-[11px]"
+                  >
+                    <option value="">Operario</option>
+                    {operarios.map((operario) => (
+                      <option key={operario.id} value={operario.id}>
+                        {operario.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
             );
           })}
